@@ -174,8 +174,8 @@ def drawing_options(item, cell, downscaling):
                                            disabled=not takes('above'), help='Red mesh over the nodes that fail')
             options['share'] = st.checkbox('As % of all the nodes', key=_k('share'), disabled=not takes('share'))
         with c4:
-            options['info_box'] = st.checkbox('Text box', key=_k('info_box'), value=True,
-                                              disabled=not takes('info_box'))
+            options['info_box'] = st.selectbox('Text box', views.INFO_BOX_PLACES, key=_k('info_box'),
+                                               format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'))
             options['traces'] = st.checkbox('Traces of the failure planes', key=_k('traces'), value=True,
                                             disabled=not takes('traces'))
             options['arrow_scale'] = st.slider('Trace length', 0.25, 4.0, 1.0, 0.25, key=_k('arrow_scale'),
@@ -222,6 +222,16 @@ def render_player(run_state, downscaling=1):
     The player of the steps of a dynamic run (run_state: dies.app.compute.run): output,
     drawing options, the step controls, the figure of the step, its probes and profiles.
     downscaling: the default spacing of the plane traces (trace_spacing).
+
+    Changes of 30 Nov 2026 (Sam saw flashes between the frames of a fault model):
+    - the figures of a movie are drawn before it starts, outside the timed fragment (inside
+      it, each tick stopped the drawing and started it again, with the progress bar in
+      place of the figure, until all the frames were cached);
+    - the figure is drawn first, with the marks taken from the shared lists, instead of
+      in an empty slot filled after the probes and profiles (empty meanwhile);
+    - the pictures are embedded in the page (common.show_png), replaced without a blank;
+    - the player does not fade while it runs again (CSS in ui/style.py, .st-key-player);
+    - an output of the whole run (the evolution chart) has no step controls.
     """
     run = run_state['results']
     dyn = run.dynamic
@@ -242,6 +252,21 @@ def render_player(run_state, downscaling=1):
     options = drawing_options(item, cell, downscaling)
     style = dynamic_views.style_for(item, options)
 
+    if not item.stepwise:
+        # One figure of the whole run: no step controls, probes or profiles
+        st.session_state[_k('playing')] = False
+        label, draw = _frame_bytes(run_state, item, style, options, [], [], 0)
+        png = compute.figure_bytes('dynamic', run_state['key'], label, 'png', common.SCREEN_DPI, draw)
+        _, middle, _ = st.columns([1, 3, 1])
+        with middle:
+            common.show_png(png)
+            st.download_button('PNG', png, file_name='%s.png' % item.key, mime='image/png',
+                               key=_k('download_whole'), on_click='ignore')
+        return
+
+    # A place for the progress bar of the drawing before a movie, always there (empty
+    # otherwise), so that the bar does not take the place of the player meanwhile
+    status = st.empty()
     # Play / Pause: the whole page runs again, so that the fragment gets its new timer
     c1, c2, c3, c4, c5, c6, c7 = st.columns([1, 1, 1.4, 1, 1, 1.2, 1.2])
     playing = st.session_state[_k('playing')]
@@ -251,6 +276,7 @@ def render_player(run_state, downscaling=1):
               width='stretch')
     if c3.button('⏸ Pause' if playing else '▶ Play', key=_k('play'), type='primary', width='stretch'):
         st.session_state[_k('playing')] = not playing
+        st.session_state[_k('ticked')] = False
         if not playing and step >= n:
             st.session_state[_k('step')] = 1   # Play at the last step: from the start
         st.rerun()
@@ -259,6 +285,13 @@ def render_player(run_state, downscaling=1):
     fps = c6.selectbox('Speed', SPEEDS, index=2, key=_k('fps'), format_func=lambda v: '%g steps/s' % v,
                        label_visibility='collapsed')
     loop = c7.checkbox('Loop', key=_k('loop'), help='Start again after the last step')
+
+    # The marks of the probes and profiles, from the shared lists (the same in every step;
+    # taken again inside the player, whose buttons run only the player again)
+    probe_marks, profile_marks = result_view.marks(run) if item.is_map else ([], [])
+    if playing:
+        # Every frame of the movie (and every profile plot), drawn once before it plays
+        _prepare(run_state, item, style, options, probe_marks, profile_marks, n, status)
 
     @st.fragment(run_every=1.0/fps if playing else None)
     def player():
@@ -275,44 +308,52 @@ def render_player(run_state, downscaling=1):
                     st.rerun()
             st.session_state[_k('step')] = step
         st.session_state[_k('ticked')] = playing
-        k = st.slider('Step', 1, n, key=_k('step'), disabled=playing)
-        st.caption(dynamic_views.step_label(dyn, k))
-
-        # The figure goes first but is drawn last, once the probes and profiles are known
-        _, middle, _ = st.columns([1, 3, 1])
-        slot = middle.empty()
-        probe_marks = result_view.probes(VIEW, run, table=lambda points: dynamic_views.probe_table(run, k, points))
-        profile_marks = []
-        if item.profile:
-            profile_marks = result_view.profiles(VIEW, run, run_state['key'], '%s_step%d' % (item.key, k),
-                                                 lambda A, B: dynamic_views.profile(run, k, item, A, B))
-        with slot.container():
-            if playing:
-                _prepare(run_state, item, style, options, probe_marks, profile_marks, n)
+        probe_marks, profile_marks = result_view.marks(run) if item.is_map else ([], [])
+        with st.container(key='player'):
+            k = st.slider('Step', 1, n, key=_k('step'), disabled=playing)
+            st.caption(dynamic_views.step_label(dyn, k))
             label, draw = _frame_bytes(run_state, item, style, options, probe_marks, profile_marks, k)
             png = compute.figure_bytes('dynamic', run_state['key'], label, 'png', common.SCREEN_DPI, draw)
-            st.image(png, width='stretch')
-            # The PNG on screen can be downloaded at once, and the movie of the output as it is
-            # drawn (with its options, probes and profiles) as an animated GIF
-            if not playing:
-                _downloads(run_state, item, style, options, probe_marks, profile_marks, n, k, png)
+            _, middle, _ = st.columns([1, 3, 1])
+            with middle:
+                common.show_png(png)
+                # The PNG on screen can be downloaded at once, and the movie of the output as it
+                # is drawn (with its options, probes and profiles) as an animated GIF
+                if not playing:
+                    _downloads(run_state, item, style, options, probe_marks, profile_marks, n, k, png)
+            result_view.probes(VIEW, run, table=lambda points: dynamic_views.probe_table(run, k, points))
+            if item.profile:
+                result_view.profiles(VIEW, run, run_state['key'], _profile_tag(item, k),
+                                     lambda A, B: dynamic_views.profile(run, k, item, A, B))
 
     player()
 
 
-def _prepare(run_state, item, style, options, probe_marks, profile_marks, n):
+def _profile_tag(item, k):
+    # What the profiles of step k of an output show (part of their cache key and CSV names)
+    return '%s_step%d' % (item.key, k)
+
+
+def _prepare(run_state, item, style, options, probe_marks, profile_marks, n, place=None):
     """
-    Before a movie: the figures of all its steps, drawn once and cached (with a progress
-    bar), so that it then plays at its speed. Skipped if they are already cached.
+    Before a movie: the figures of all its steps, and the plots of the profiles at every
+    step, drawn once and cached (with a progress bar, in place if given), so that it then
+    plays at its speed. Skipped if they are already cached.
     """
+    run = run_state['results']
+    entries = list(result_view._items('profiles')) if item.profile else []
+    plots = json.dumps([[e[name] for name in sorted(e) if name != 'id'] for e in entries], default=str)
     done = st.session_state.setdefault(_k('prepared'), set())
-    ident = (run_state['key'], _frame_label(item, style, options, probe_marks, profile_marks, 0))
+    ident = (run_state['key'], _frame_label(item, style, options, probe_marks, profile_marks, 0), plots)
     if ident in done:
         return
-    bar = st.progress(0.0, text='Drawing the steps of the movie...')
+    bar = (place or st).progress(0.0, text='Drawing the steps of the movie...')
     for k in range(1, n + 1):
         label, draw = _frame_bytes(run_state, item, style, options, probe_marks, profile_marks, k)
         compute.figure_bytes('dynamic', run_state['key'], label, 'png', common.SCREEN_DPI, draw)
+        for i, entry in enumerate(entries):
+            result_view.profile_png(VIEW, run_state['key'], _profile_tag(item, k), entry, i,
+                                    lambda A, B, k=k: dynamic_views.profile(run, k, item, A, B))
         bar.progress(k/n, text='Drawing the steps of the movie: %d of %d' % (k, n))
     bar.empty()
     done.add(ident)

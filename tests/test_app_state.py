@@ -286,11 +286,13 @@ def test_overlays_and_profile_plot(dike_run):
     import plotting
     import matplotlib.transforms as mtransforms
     probes = [(-50, -600, 'P1'), (950, -600, 'P2'), (4950, -3000, 'P3')]
-    profiles = [((-4950, -100), (4950, -100), '1'), ((-4950, -3000), (4950, -3000), '2')]
+    # Profiles named A-A', B-B' (Sam, 30 Nov 2026)
+    profiles = [((-4950, -100), (4950, -100), 'A'), ((-4950, -3000), (4950, -3000), 'B')]
     fig = figures.add_overlays(plotting.plot_stresses(dike_run.static, 'sxx'), probes, profiles)
     ax = fig.axes[0]
-    labels = [t for t in ax.texts if t.get_text() in ('A1', 'B1', 'A2', 'B2', 'P1', 'P2', 'P3')]
-    assert sorted(t.get_text() for t in labels) == ['A1', 'A2', 'B1', 'B2', 'P1', 'P2', 'P3']
+    names = ('A', 'A′', 'B', 'B′', 'P1', 'P2', 'P3')
+    labels = [t for t in ax.texts if t.get_text() in names]
+    assert sorted(t.get_text() for t in labels) == sorted(names)
     # Every label stays inside the map, also those at its edges (Sam, 27 Nov 2026)
     fig.canvas.draw()
     box = ax.get_window_extent()
@@ -302,12 +304,19 @@ def test_overlays_and_profile_plot(dike_run):
     assert ax.get_xlim() == tuple(dike_run.static.metadata['x_limits'])
     plt.close(fig)
     from dies.app import views
+    # The |u| figures: one curve, |u| = hypot(ux, uy) (Sam, 30 Nov 2026)
     data = views.profile(dike_run, views.figure('Displacements', 'uxy'), (-4000, -100), (4000, -100), n=20)
-    fig = figures.plot_profile(data, figures.line_colour(1), title='Profile 2', minor_grid=True, markers=True)
-    assert len(fig.axes) == 2 and fig.axes[0].get_lines()[0].get_color() == figures.line_colour(1)
+    parts = views.profile(dike_run, views.figure('Displacements', 'ux_contours'), (-4000, -100), (4000, -100), n=20)
+    parts.update(views.profile(dike_run, views.figure('Displacements', 'uy_contours'), (-4000, -100), (4000, -100), n=20))
+    np.testing.assert_allclose(data['|u| (m)'], np.hypot(parts['ux (m)'], parts['uy (m)']))
+    fig = figures.plot_profile(data, figures.line_colour(1), title='Profile B', minor_grid=True, markers=True, name='B')
+    assert len(fig.axes) == 1 and fig.axes[0].get_lines()[0].get_color() == figures.line_colour(1)
+    assert fig.axes[0].get_xlabel() == 'Distance from B (m)' and fig.axes[0].get_ylabel() == '$|u|$ (m)'
     plt.close(fig)
+    # With subscripts in mathtext, also inside the panel without axis labels
+    data = views.profile(dike_run, views.figure('Stresses', 'sxx'), (-4000, -100), (4000, -100), n=20)
     fig = figures.plot_profile(data, axis_labels=False)
-    assert fig.axes[0].get_ylabel() == '' and fig.axes[0].texts[0].get_text() == 'ux (m)'
+    assert fig.axes[0].get_ylabel() == '' and fig.axes[0].texts[0].get_text() == r'$\sigma_{xx}$ (MPa)'
     plt.close(fig)
 
 
@@ -398,9 +407,9 @@ def test_dynamic_views_probes_and_profiles():
     # Probes at a step: the failure state and first failure up to that step
     rows = dynamic_views.probe_table(run, 32, [(0.0, -550.0, 'P1')])
     assert rows[0]['Probe'] == 'P1' and rows[0]['Failure state'] != 'Below'
-    step = rows[0]['First failure: step']
+    step = rows[0]['First failure (step)']
     early = dynamic_views.probe_table(run, int(step) - 1, [(0.0, -550.0, 'P1')])
-    assert early[0]['First failure: step'] == 0 and np.isnan(early[0]['First failure: driving stress (MPa)'])
+    assert early[0]['First failure (step)'] == 0 and np.isnan(early[0]['First failure (MPa)'])
     # Profiles of every map output, at a step
     for item in dynamic_views.OUTPUTS:
         if item.profile:

@@ -53,12 +53,13 @@ class Output(object):
     of its colour scale; is_map: drawn on the grid (probes and profiles are marked on it);
     profile: the fields of its profiles, as (field, source, factor, label), source being
     'step' (the results of the step) or 'first' (first_failure_results); draw(dyn, k,
-    style, options): the figure of step k.
+    style, options): the figure of step k; stepwise: it changes with the step (False: one
+    figure of the whole run, shown without the step controls, probes or profiles).
     """
 
-    def __init__(self, key, label, options, unit, is_map, profile, draw):
+    def __init__(self, key, label, options, unit, is_map, profile, draw, stepwise=True):
         self.key, self.label, self.options, self.unit = key, label, options, unit
-        self.is_map, self.profile, self.draw = is_map, profile, draw
+        self.is_map, self.profile, self.draw, self.stepwise = is_map, profile, draw, stepwise
 
 
 def _planes(dyn, k, style, options):
@@ -88,8 +89,10 @@ OUTPUTS = [
            [('first_failure_load', 'first', 1.0, 'first failure (MPa)')],
            lambda dyn, k, style, options: plotting.plot_first_failure(dyn, k, options.get('unit') or 'MPa',
                                                                        **style)),
+    # The whole run in one chart (Sam, 30 Nov 2026: no step controls for it)
     Output('evolution', 'Evolution of the failure states', ('share',), '', False, [],
-           lambda dyn, k, style, options: plotting.plot_failure_evolution(dyn, k, bool(options.get('share')))),
+           lambda dyn, k, style, options: plotting.plot_failure_evolution(dyn, None, bool(options.get('share'))),
+           stepwise=False),
 ]
 
 
@@ -137,8 +140,8 @@ def probe_table(run, k, points):
             ('Probe', label), ('node x (m)', values['x']), ('node y (m)', values['y']),
             ('Failure state', str(values['failure_mode'])),
             ('σn (MPa)', values['failure_sn']), ('τ (MPa)', values['failure_ss']), ('θ (°)', values['failure_theta']),
-            ('First failure: step', earliest['first_failure_step']),
-            ('First failure: driving stress (MPa)', earliest['first_failure_load']),
+            ('First failure (step)', earliest['first_failure_step']),
+            ('First failure (MPa)', earliest['first_failure_load']),
         ]))
     return rows
 
@@ -152,7 +155,9 @@ def profile(run, k, item, A, B, n=200):
     out = dyn[k - 1].profile(A, B, n, names=[])
     data = OrderedDict([('distance (m)', out['distance']), ('x (m)', out['x']), ('y (m)', out['y'])])
     for field, source, factor, label in item.profile:
-        data[label] = _source(dyn, k, source).profile(A, B, n, names=[field])[field]*factor
+        # skip_nan: the failure fields have values only at the nodes that fail; the points
+        # next to them take the mean of their nodes with a value (no false gaps)
+        data[label] = _source(dyn, k, source).profile(A, B, n, names=[field], skip_nan=True)[field]*factor
     return data
 
 

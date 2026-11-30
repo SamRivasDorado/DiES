@@ -66,6 +66,14 @@ CSS = """
     font-size: revert;
     font-weight: revert;
 }
+
+/* The player of the dynamic model does not fade while it runs again (Streamlit dims the
+   elements of a part of the page that is being updated: at every frame of a movie that
+   looked like a flash; 30 Nov 2026) */
+.st-key-player [data-stale="true"], .st-key-player [data-stale="true"] * {
+    opacity: 1 !important;
+    transition: none !important;
+}
 </style>
 """
 

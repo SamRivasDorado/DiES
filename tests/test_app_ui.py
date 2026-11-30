@@ -209,7 +209,7 @@ def test_player_of_the_dynamic_model():
     app.selectbox(key='Dynamic.output').set_value('planes').run()
     app.button(key='Dynamic.add_probe').click().run()
     table = [d.value for d in app.data_editor if 'Failure state' in d.value.columns][-1]
-    assert 'First failure: step' in table.columns and table['Failure state'].iloc[0]
+    assert 'First failure (step)' in table.columns and table['Failure state'].iloc[0]
     # Play: the page runs again with the player playing (the movie itself runs in the browser)
     app.button(key='Dynamic.first').click().run()
     app.button(key='Dynamic.play').click().run()
@@ -236,3 +236,25 @@ def test_dynamic_export_and_movie():
     assert not app.exception
     gif = Image.open(io.BytesIO(app.session_state['Dynamic.gif'][1]))
     assert gif.n_frames == 32
+
+
+def test_review_of_30_november():
+    """Sam's review of step 3: profiles named A-A', B-B' with their own plot options; the evolution
+    chart without step controls; the text box above the map by default."""
+    app = _start()
+    app.button(key='run_static').click().run()
+    app.button(key='Stresses.add_profile').click().run()
+    app.button(key='Stresses.add_profile').click().run()
+    first, second = app.session_state['profiles']
+    assert any('Profile A' in m.value for m in app.markdown) and any('Profile B' in m.value for m in app.markdown)
+    # The options of one profile do not change the other one
+    app.checkbox(key='Stresses.profiles%d.minor_grid' % first['id']).check().run()
+    first, second = app.session_state['profiles']
+    assert first['minor_grid'] and not second['minor_grid']
+    assert app.selectbox(key='Stresses.info_box').value == 'outside'
+    # Dynamic model: the evolution chart has no step controls
+    app.button(key='run_dynamic').click().run()
+    keys = lambda: {b.key for b in app.button}
+    assert 'Dynamic.play' in keys()
+    app.selectbox(key='Dynamic.output').set_value('evolution').run()
+    assert not app.exception and 'Dynamic.play' not in keys() and 'Dynamic.first' not in keys()

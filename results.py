@@ -195,7 +195,7 @@ class DiESResults(object):
             values[name] = self.fields[name][i, j].item()
         return values
 
-    def profile(self, A, B, n=200, names=None):
+    def profile(self, A, B, n=200, names=None, skip_nan=False):
         """
         Values of the fields along the straight line from A = (xa, ya) to
         B = (xb, yb), sampled at n equally spaced points and interpolated
@@ -205,6 +205,13 @@ class DiESResults(object):
         array per field. Points outside the grid get NaN. Angles (s1a, s3a)
         are interpolated as numbers, so they are not meaningful where the
         orientation wraps around +/-90; use probe() or the nodes for those.
+
+        skip_nan (Phase 4, 30 Nov 2026): a point between nodes is NaN if any of
+        its four nodes is NaN (e.g. the failure fields, defined only at the
+        nodes that fail), so a profile along the edge of such a region has
+        gaps. With skip_nan=True, the point takes the bilinear mean of the
+        nodes that have a value (weights renormalized), and is NaN only if
+        none of them has one.
         """
         names = self.names() if names is None else list(names)
         # n points along A -> B, as fractions t of the segment
@@ -215,9 +222,21 @@ class DiESResults(object):
         out = {'distance': t*np.hypot(B[0] - A[0], B[1] - A[1]), 'x': xs, 'y': ys}
         for name in names:
             values = np.asarray(self.fields[name], dtype=float)
-            interpolator = RegularGridInterpolator((self.y_nodes(), self.x_nodes()), values,
-                                                   method='linear', bounds_error=False, fill_value=np.nan)
-            out[name] = interpolator(points)
+            if not skip_nan:
+                interpolator = RegularGridInterpolator((self.y_nodes(), self.x_nodes()), values,
+                                                       method='linear', bounds_error=False, fill_value=np.nan)
+                out[name] = interpolator(points)
+                continue
+            # The values with 0 at NaN nodes and the weight of the nodes with a value, both
+            # interpolated: their ratio is the mean of the nodes that have a value
+            finite = np.isfinite(values)
+            grid = (self.y_nodes(), self.x_nodes())
+            total = RegularGridInterpolator(grid, np.where(finite, values, 0.0), method='linear',
+                                            bounds_error=False, fill_value=np.nan)(points)
+            weight = RegularGridInterpolator(grid, finite.astype(float), method='linear',
+                                             bounds_error=False, fill_value=np.nan)(points)
+            with np.errstate(invalid='ignore', divide='ignore'):
+                out[name] = np.where(weight > 1e-12, total/weight, np.nan)
         return out
 
     def mask(self, condition, name):

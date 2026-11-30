@@ -38,7 +38,9 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
   shear only). The cohesion is implicit, C = 2|T|, and is shown under the layers.
 - **The models**, in a box below the model setup, with two tabs:
 - **Single model** tab: one evaluation of the model, with its Run button, and its views:
-  - **Model**: sketch of the model and profile of the crack walls, without computing;
+  - **Model**: sketch of the model and profile of the crack walls, without computing. Only the
+    model is drawn: the part of a crack beyond the grid is not (it still counts in the
+    computation, which uses the whole crack), and its label says so;
   - **Displacements** (ux, uy or |u|, as arrows or colour maps), **Stresses** (σxx, σyy, σxy, σxz,
     σzz, mean stress, maximum shear), **Principal & trajectories** (σ1, σ3, orientation of σ1,
     trajectories with or without the optimal shear planes) and **Planes & failure** (σn and τ on
@@ -46,20 +48,27 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     with the share of each failure mode among the nodes that fail, and r/r_c, how close each node
     is to failure). Each view, from top to bottom (layout of Sam's sketch, 27 Nov 2026):
     - a selector of its figures and the **drawing options** (colour map, colours centred on 0,
-      manual colour limits, contours and their labels, manual contour step, text box, arrow length
-      and **arrow density**, one arrow every n nodes; those a figure does not take are disabled);
+      manual colour limits, contours and their labels, manual contour step, the text box (above
+      the map by default, so that it hides nothing; inside it, as the scripts draw it; or none),
+      arrow length and **arrow density**, one arrow every n nodes; those a figure does not take
+      are disabled);
     - the figure, with its PNG, PDF and SVG downloads;
     - the **probes**, in one table with a row per probe (none at first): x, y and *On the map* are
       edited in the table, and the node used and its displacements, stresses, principal stresses
       and orientation of σ1, σn and τ, r/r_c and failure state follow; rows are added with *Add
       probe* (or the + of the table) and removed by selecting them and deleting them in the table;
     - the **profiles**, added with *Add profile* (none at first; the first one runs along the top
-      row of nodes, the surface profile; the second one through the centre of the crack), two per
-      row: A and B, the plot of the fields of the figure along the line, its CSV, and a button back
-      to the surface profile; the **profile plot options** (major and minor grids, axis labels,
-      sampled points, line width) apply to all of them.
+      row of nodes, the surface profile; the second one through the centre of the crack), named
+      A–A′, B–B′…, two per row: the ends of the line, the plot of the fields of the figure along
+      it (the |u| figures give one curve, |u|), its CSV, a button back to the surface profile and
+      its own **plot options** (major and minor grids, axis labels, sampled points, line width).
+      Field labels in the plots have their subscripts (σ<sub>xx</sub>, u<sub>x</sub>…). A point
+      of a profile between nodes takes the mean of its nodes with a value, so the fields defined
+      only at some nodes (the failure fields) have no false gaps along the edges of their region;
+      where no node has a value, the plot says so.
     The probes and profiles are shared by the views (moved in one, moved in all), each with its
-    colour and label on the map (P1, P2…; A1–B1, A2–B2…), kept inside the map.
+    colour and label on the map (P1, P2…; A and A′, B and B′…), kept inside the map.
+    Figures are shown at 200 dpi (the PNG download, 300 dpi).
   - **Export**: a ZIP with what `dies run` writes: `scenario.yaml`, the results files (npz, csv)
     and the figures chosen, drawn with their default options.
 - **Dynamic model** tab: the driving stresses grow step by step (the stress added at each step, or
@@ -76,9 +85,11 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     nodes above failure, the traces of the planes, their length and their density (by default
     that of the scenario file, `output.figures.dynamic.downscaling`).
   - **Step controls**: first, previous, Play/Pause, next and last, the speed (0.5–6 steps per
-    second), Loop, and a slider. Before the movie plays, the figures of all its steps are drawn
+    second), Loop, and a slider. The evolution chart, one figure of the whole run, has no step
+    controls, probes or profiles. Before the movie plays, the figures of all its steps are drawn
     once, with a progress bar, and cached; then it plays at its speed (only the player runs
-    again, as a Streamlit fragment).
+    again, as a Streamlit fragment). The figures are embedded in the page and the player does
+    not fade while it runs again, so the frames follow each other without flashing.
   - Under the figure: the PNG of the step, and the **movie** of all the steps of the output as an
     animated GIF, drawn as on screen, at the speed of the player.
   - **Probes** and **profiles**, the same ones as in the Single model, with their values at the

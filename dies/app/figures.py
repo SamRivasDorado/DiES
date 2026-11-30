@@ -16,11 +16,13 @@ inside DRAW_LOCK.
 
 import io
 import math
+import re
 import threading
 
 import matplotlib
 matplotlib.use('Agg')       # figures are only rendered to images, never shown in a window
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.patches import Rectangle
 from matplotlib import patheffects
 
@@ -96,22 +98,30 @@ def plot_model(scenario):
             'cell %g × %g m · %d × %d nodes' % (cell_x, cell_y, nx, ny),
             ha='right', va='bottom', fontsize=8, zorder=3, bbox=dict(fc='white', ec='none', alpha=0.75, pad=1.5))
 
-    # The crack and its tips
+    # The crack and its tips. Only the model is drawn (Sam, 30 Nov 2026): the part of the
+    # crack beyond the grid is clipped by the model limits (it still counts in the
+    # computation, which uses the whole crack), with a note
     c = data['cracks'][0]
     (ux, uy), (lx, ly) = c['upper_tip'], c['lower_tip']
-    ax.plot((ux, lx), (uy, ly), c='red', lw=3, zorder=4, solid_capstyle='round')
-    ax.scatter((ux, lx), (uy, ly), c='red', s=18, zorder=5)
+    limits = Rectangle((x_min, y_base), width, height, transform=ax.transData)
+    line, = ax.plot((ux, lx), (uy, ly), c='red', lw=3, zorder=4, solid_capstyle='round')
+    line.set_clip_path(limits)
+    inside = [(x, y) for x, y in ((ux, uy), (lx, ly)) if x_min <= x <= x_max and y_base <= y <= y_top]
+    if inside:
+        ax.scatter(*zip(*inside), c='red', s=18, zorder=5)
     length = math.hypot(lx - ux, ly - uy)
-    # Its name and length, next to the upper tip
-    ax.annotate('%s (%g km)' % (c['name'], round(length/1e3, 3)), (ux, uy), xytext=(8, 4),
-                textcoords='offset points', fontsize=9, color='darkred', va='bottom', zorder=5,
-                bbox=dict(fc='white', ec='none', alpha=0.75, pad=1.5))
+    beyond = len(inside) < 2
+    # Its name and length, next to the upper tip (or the upper end inside the model)
+    anchor = (ux, min(uy, y_top))
+    ax.annotate('%s (%g km%s)' % (c['name'], round(length/1e3, 3), '; it goes on beyond the model' if beyond else ''),
+                anchor, xytext=(8, 4), textcoords='offset points', fontsize=9, color='darkred', va='bottom',
+                zorder=5, bbox=dict(fc='white', ec='none', alpha=0.75, pad=1.5))
 
     # The surface, above the top of the grid
     ax.axhline(0, c='black', lw=1.5, zorder=2)
     margin = 0.04*height
     ax.set_xlim(x_min - 0.02*width, x_max + 0.02*width)
-    ax.set_ylim(min(y_base, ly, uy) - margin, max(0.0, uy) + margin)
+    ax.set_ylim(y_base - margin, max(0.0, y_top) + margin)
     ax.set_xlabel('X (m)')
     ax.set_ylabel('Y (m)')
     ax.set_title('%s · g = %g m/s² · lithostatic %s' % (data['name'], data['gravity'],
@@ -177,7 +187,7 @@ def add_overlays(figure, probes=(), profiles=()):
     Marks the probes and the profiles on a map figure (its first axes), on top of everything:
     probes: (x, y, label) of each probe (the node used), a circle with its label;
     profiles: ((xa, ya), (xb, yb), label) of each profile, a dashed line with its ends
-    labelled A<label> and B<label>. The n-th probe or profile gets the n-th colour of
+    labelled <label> and <label>′ (A and A′, B and B′...; Sam, 30 Nov 2026). The n-th probe or profile gets the n-th colour of
     MARK_COLOURS. The labels are kept inside the axes. Returns the figure.
     """
     ax = figure.axes[0]
@@ -186,8 +196,8 @@ def add_overlays(figure, probes=(), profiles=()):
     for i, ((xa, ya), (xb, yb), label) in enumerate(profiles):
         colour = mark_colour(i)
         ax.plot((xa, xb), (ya, yb), c=colour, lw=1.8, ls='--', zorder=20, **halo)
-        _inward_label(ax, (xa, ya), 'A' + label, colour, halo)
-        _inward_label(ax, (xb, yb), 'B' + label, colour, halo)
+        _inward_label(ax, (xa, ya), label, colour, halo)
+        _inward_label(ax, (xb, yb), label + '′', colour, halo)
     for i, (x, y, label) in enumerate(probes):
         colour = mark_colour(i)
         ax.scatter([x], [y], s=70, facecolors=colour, edgecolors='black', linewidths=1.5, zorder=22)
@@ -201,12 +211,40 @@ def add_overlays(figure, probes=(), profiles=()):
 PROFILE_OPTIONS = {'major_grid': True, 'minor_grid': False, 'axis_labels': True, 'line_width': 1.8, 'markers': False}
 
 
-def plot_profile(data, colour=LINE_COLOURS[0], title=None, distance_label='distance (m)', **options):
+def profile_name(index):
+    """Name of profile number index (from 0): A, B, ... Z, then AA, AB..."""
+    name = ''
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        name = chr(65 + rest) + name
+    return name
+
+
+# Plain names of the fields -> mathtext, for the figures (Sam, 30 Nov 2026: subscripts
+# wherever they belong). The tables and widgets of the app keep the plain names.
+_GREEK = {'σ': r'\sigma', 'τ': r'\tau', 'θ': r'\theta'}
+
+
+def math_label(text):
+    """
+    A field label with its subscripts in mathtext: 'σxx (MPa)' -> '$\\sigma_{xx}$ (MPa)',
+    'σn', 'σ1', 'τmax', 'θ', 'ux', '|u|', 'r / r_c'... Other text is kept as it is.
+    """
+    text = re.sub(r'([στθ])([A-Za-z0-9]*)', lambda m: '$' + _GREEK[m.group(1)]
+                  + ('_{' + m.group(2) + '}' if m.group(2) else '') + '$', text)
+    text = re.sub(r'\bu([xyz])\b', r'$u_\1$', text)
+    text = text.replace('|u|', '$|u|$').replace('r / r_c', '$r\\,/\\,r_c$')
+    return text
+
+
+def plot_profile(data, colour=LINE_COLOURS[0], title=None, distance_label='distance (m)', name='A', **options):
     """
     Line plot of a profile (dies.app.views.profile): one panel per field, against the
-    distance from A, in colour. options (PROFILE_OPTIONS): major_grid, minor_grid,
-    axis_labels (the axis titles; without them, the field is written inside its panel),
-    line_width, markers (one per sampled point). Returns the figure.
+    distance from its start, in colour. name: of the profile (A, B...), for the x axis.
+    options (PROFILE_OPTIONS): major_grid, minor_grid, axis_labels (the axis titles;
+    without them, the field is written inside its panel), line_width, markers (one per
+    sampled point). The field labels get their subscripts (math_label). Returns the figure.
     """
     style = dict(PROFILE_OPTIONS)
     style.update(options)
@@ -216,6 +254,12 @@ def plot_profile(data, colour=LINE_COLOURS[0], title=None, distance_label='dista
     for ax, label in zip(axes[:, 0], fields):
         ax.plot(data[distance_label], data[label], c=colour, lw=style['line_width'],
                 marker='o' if style['markers'] else None, markersize=2.5)
+        if not np.isfinite(np.asarray(data[label], dtype=float)).any():
+            # Nothing to draw (e.g. the failure fields along a line where no node fails yet)
+            ax.set_xlim(0, float(np.nanmax(data[distance_label])) or 1.0)
+            ax.set_yticks([])
+            ax.text(0.5, 0.5, 'No values along this line', transform=ax.transAxes, ha='center', va='center',
+                    fontsize=9, color='0.4')
         # Grids: major and minor lines, each one optional
         if style['minor_grid']:
             ax.minorticks_on()
@@ -224,13 +268,13 @@ def plot_profile(data, colour=LINE_COLOURS[0], title=None, distance_label='dista
             ax.grid(which='major', alpha=0.35)
         ax.tick_params(labelsize=8)
         if style['axis_labels']:
-            ax.set_ylabel(label, fontsize=9)
+            ax.set_ylabel(math_label(label), fontsize=9)
         else:
             # The name of the field inside the panel, at its upper left corner
-            ax.text(0.01, 0.97, label, transform=ax.transAxes, ha='left', va='top', fontsize=8,
+            ax.text(0.01, 0.97, math_label(label), transform=ax.transAxes, ha='left', va='top', fontsize=8,
                     bbox=dict(fc='white', ec='none', alpha=0.8, pad=1))
     if style['axis_labels']:
-        axes[-1, 0].set_xlabel('Distance from A (m)', fontsize=9)
+        axes[-1, 0].set_xlabel('Distance from %s (m)' % name, fontsize=9)
     if title:
         axes[0, 0].set_title(title, fontsize=10, color=colour, fontweight='bold')
     return figure

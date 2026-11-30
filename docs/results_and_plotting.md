@@ -90,7 +90,7 @@ keyword options; their defaults give the figures of before, pixel for pixel
 | `center_zero` | `False` | colours symmetric around 0 (ignored with `limits`); with a diverging map (`RdBu_r`, `coolwarm`), tension and compression get opposite colours and 0 is white | colour maps, arrows |
 | `contours` | `True` | draw the contours | colour maps |
 | `contour_labels` | `True` | label the contours | colour maps |
-| `info_box` | `True` | the box with the driving stresses (and the material) | displacements, `plot_plane_stresses` |
+| `info_box` | `True` | the box with the driving stresses (and the material): `True` inside the map, `'outside'` above it (Nov 2026), `False` none | displacements, `plot_plane_stresses`, `plot_dynamic_step`, `plot_first_failure` |
 | `arrow_scale` | `1.0` | length of the arrows and trajectory segments, relative to the default | displacement arrows, trajectories |
 
 ```python
@@ -192,7 +192,7 @@ Returned by `model.compute()`, and one per step inside `DynamicResults`.
 | `x_nodes()`, `y_nodes()` | x of each grid column and y of each grid row (1D arrays). |
 | `units`, `metadata` | Units of each field; inputs of the model (JSON-serializable dict). |
 | `probe(x, y, names=None)` | Values at the grid node nearest to (x, y), as a dict. |
-| `profile(A, B, n=200, names=None)` | Values along the segment A→B at `n` points, interpolated bilinearly, as a dict. |
+| `profile(A, B, n=200, names=None, skip_nan=False)` | Values along the segment A→B at `n` points, interpolated bilinearly, as a dict. With `skip_nan=True`, a point next to NaN nodes takes the mean of its nodes with a value (NaN only if none has one). |
 | `mask(condition, name)` | The field `name` as an array, with `NaN` where `condition` is False. |
 | `save(path)`, `DiESResults.load(path)` | Save to and load from `.npz` plus JSON metadata. |
 | `to_csv(path, names=None)` | One row per node: x, y and the chosen fields, with units in the header. |

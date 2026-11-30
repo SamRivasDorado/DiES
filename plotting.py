@@ -71,7 +71,9 @@ STRESS_KEYS.update({field: (field, label) for field, label in list(STRESS_KEYS.v
 #                   0 is white); ignored if limits are given
 #   contours        draw the contours
 #   contour_labels  label the contours
-#   info_box        the box with the driving stresses (and the material)
+#   info_box        the box with the driving stresses (and the material): True (inside the
+#                   map, at its lower right corner), 'outside' (above the map, so that it
+#                   hides nothing; Phase 4, 30 Nov 2026, asked by Sam) or False
 #   arrow_scale     length of the arrows and trajectory segments, relative to the default
 #   above           (dynamic steps) the nodes above failure in red
 #   traces          (dynamic steps) the traces of the failure planes
@@ -112,13 +114,30 @@ def _style(options, allowed):
             raise PlotError('limits must have vmin < vmax, not ' + repr(style['limits']))
         style['limits'] = (vmin, vmax)
     # True or False for the switches
-    for name in ('center_zero', 'contours', 'contour_labels', 'info_box', 'above', 'traces'):
+    for name in ('center_zero', 'contours', 'contour_labels', 'above', 'traces'):
         if name in style and not isinstance(style[name], bool):
             raise PlotError(name + ' must be True or False, not ' + repr(style[name]))
+    if 'info_box' in style and not (isinstance(style['info_box'], bool) or style['info_box'] == 'outside'):
+        raise PlotError("info_box must be True, False or 'outside', not " + repr(style['info_box']))
     # A positive length factor
     if 'arrow_scale' in style and not (isinstance(style['arrow_scale'], (int, float)) and style['arrow_scale'] > 0):
         raise PlotError('arrow_scale must be a positive number, not ' + repr(style['arrow_scale']))
     return style
+
+
+def _info_box(ax, text, where, x=0.97, fontsize=11):
+    """
+    The text box of a map (driving stresses, material...), if where (the info_box option)
+    is not False: True, inside the axes at their lower right corner (x: right edge of the
+    box, in axes coordinates); 'outside', centred above the axes, so that it hides no part
+    of the map.
+    """
+    if where == 'outside':
+        ax.text(0.5, 1.02, text, bbox=dict(fc='white', ec='0.6'), horizontalalignment='center',
+                verticalalignment='bottom', transform=ax.transAxes, fontsize=fontsize - 1, zorder=5)
+    elif where:
+        ax.text(x, 0.03, text, bbox=dict(fc='white', ec='black'), horizontalalignment='right',
+                verticalalignment='bottom', transform=ax.transAxes, fontsize=fontsize, zorder=5)
 
 
 def _colour_limits(vmin, vmax, limits, center_zero):
@@ -290,12 +309,8 @@ def plot_displacement(res, displacement, option, step=None, **options):
 
     # Box with the driving stresses of the crack, anchored at its bottom inside the axes
     # (Nov 2026; it was anchored at its top and ran over the x axis); optional since Phase 4
-    if style['info_box']:
-        ax.text(0.97, 0.03, r'$\sigma_I$ = ' + str(round(crack['dpx']/1E6, 2))
-                + ' MPa\n' + r'$\sigma_{II}$ = ' + str(round(crack['dpy']/1E6, 2)) + ' MPa',
-                bbox=dict(fc='white', ec='black'),
-                horizontalalignment='right', verticalalignment='bottom',
-                transform=ax.transAxes, fontsize=11, zorder=5)
+    _info_box(ax, r'$\sigma_I$ = ' + str(round(crack['dpx']/1E6, 2))
+              + ' MPa\n' + r'$\sigma_{II}$ = ' + str(round(crack['dpy']/1E6, 2)) + ' MPa', style['info_box'])
     return figure
 
 
@@ -438,25 +453,21 @@ def plot_plane_stresses(res, stress, angle, step=None, **options):
     # since Phase 4 (info_box)
     dpx, dpy = crack['dpx'], crack['dpy']
     if info_box and meta['n_layers'] == 1:
-        ax.text(0.97, 0.03, r'$\sigma_I$ = ' + str(round(dpx/1E6, 2)) + ' MPa ; ' + r'$\sigma_{II}$ = '
+        _info_box(ax, r'$\sigma_I$ = ' + str(round(dpx/1E6, 2)) + ' MPa ; ' + r'$\sigma_{II}$ = '
                 + str(round(dpy/1E6, 2)) + ' MPa\n'
-                + r'$\alpha$ = ' + str(angle) + '° ; ' + r'$\rho$ = ' + str(np.float64(meta['layers_d'][0])) + ' kg m$^3$'
+                + r'$\alpha$ = ' + str(angle) + '° ; ' + r'$\rho$ = ' + str(np.float64(meta['layers_d'][0])) + ' kg m$^{-3}$'
                 + '\nC = ' + str(np.float64(meta['layers_c'][0])/1e6) + ' MPa ; ' + r"$\mu'$ = "
                 + str(np.float64(meta['layers_friction'][0])) + '; '
                 + r'$\theta_{opt}$ = ' + str(round(90 - np.degrees(np.float64(meta['layers_coula'][0])), 2)) + '°',
-                bbox=dict(fc='white', ec='black'),
-                horizontalalignment='right', verticalalignment='bottom',
-                transform=ax.transAxes, fontsize=11, zorder=5)
+                info_box)
     elif info_box:
-        ax.text(0.98, 0.03, r'$\sigma_I$ = ' + str(round(dpx/1E6, 2)) + ' MPa\n' + r'$\sigma_{II}$ = '
+        _info_box(ax, r'$\sigma_I$ = ' + str(round(dpx/1E6, 2)) + ' MPa\n' + r'$\sigma_{II}$ = '
                 + str(round(dpy/1E6, 2)) + ' MPa\n'
                 + r'$\alpha$ = ' + str(angle) + '°'
                 + '\nC = ' + str(np.asarray(meta['layers_c'], dtype=float)/1e6) + ' MPa ; ' + r"$\mu'$ = "
                 + str(np.asarray(meta['layers_friction'], dtype=float)) + '; '
                 + r'$\theta_{opt}$ = ' + str(np.round(90 - np.degrees(np.asarray(meta['layers_coula'])), 2)) + '°',
-                bbox=dict(fc='white', ec='black'),
-                horizontalalignment='right', verticalalignment='bottom',
-                transform=ax.transAxes, fontsize=11, zorder=5)
+                info_box, x=0.98)
     return figure
 
 
@@ -680,12 +691,10 @@ def plot_dynamic_step(step, downscaling, color_range=None, **options):
     # Box with the aperture or slip and the driving stresses reached at this step,
     # anchored at its bottom inside the axes (until Nov 2026 it ran over the x labels)
     if style['info_box']:
-        ax.text(0.97, 0.03, length_label + '·' + str(round(percentage, 4)) + ' = ' + str(round(length, 2)) + ' m\n' +
+        _info_box(ax, length_label + '·' + str(round(percentage, 4)) + ' = ' + str(round(length, 2)) + ' m\n' +
                 r'$\sigma_I$·' + str(round(percentage, 4)) + ' = ' + str(round(step_dx/1e6, 2)) + ' MPa\n' +
                 r'$\sigma_{II}$·' + str(round(percentage, 4)) + ' = ' + str(round(step_dy/1e6, 2)) + ' MPa',
-                bbox=dict(fc='white', ec='black'),
-                horizontalalignment='right', verticalalignment='bottom',
-                transform=ax.transAxes, fontsize=11, zorder=5)
+                style['info_box'])
     return figure
 
 
@@ -754,11 +763,9 @@ def plot_first_failure(dyn, upto=None, unit='MPa', **options):
     cbar.set_label(label, rotation=270, labelpad=20, fontsize=13)
     cbar.ax.tick_params(labelsize=12)
     ax.plot((upper_tip[0], lower_tip[0]), (upper_tip[1], lower_tip[1]), c='black', lw=3)
-    if style['info_box']:
-        ax.text(0.97, 0.03, 'Step %d of %d\nDriving stress %g MPa\nFailed nodes: %d'
-                % (upto, n, round(loads[upto - 1]/1e6, 3), int(np.sum((first > 0) & (first <= upto)))),
-                bbox=dict(fc='white', ec='black'), ha='right', va='bottom', transform=ax.transAxes,
-                fontsize=10, zorder=5)
+    _info_box(ax, 'Step %d of %d\nDriving stress %g MPa\nFailed nodes: %d'
+              % (upto, n, round(loads[upto - 1]/1e6, 3), int(np.sum((first > 0) & (first <= upto)))),
+              style['info_box'], fontsize=10)
     return figure
 
 

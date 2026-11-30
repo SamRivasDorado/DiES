@@ -85,9 +85,9 @@ def drawing_options(view, item, cell):
                                    disabled=not (takes('step') and manual_step))
             options['step'] = step if (takes('step') and manual_step and step and step > 0) else None
         with c4:
-            options['info_box'] = st.checkbox('Text box', key=k('info_box'), value=True,
-                                              disabled=not takes('info_box'),
-                                              help='The box with the driving stresses (and the material)')
+            options['info_box'] = st.selectbox('Text box', views.INFO_BOX_PLACES, key=k('info_box'),
+                                               format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'),
+                                               help='The box with the driving stresses (and the material)')
             options['arrow_scale'] = st.slider('Arrow length', 0.25, 4.0, 1.0, 0.25, key=k('arrow_scale'),
                                                disabled=not takes('arrow_scale'),
                                                help='Length of the arrows and trajectory segments, relative to '
@@ -104,15 +104,42 @@ def drawing_options(view, item, cell):
 # ------------------------------------------------------------- probes and profiles: state
 
 def _items(kind):
-    # The shared list of probes ('probes') or profiles ('profiles')
-    return st.session_state.setdefault(kind, [])
+    # The shared list of probes ('probes') or profiles ('profiles'). Each profile carries
+    # its own plot options (Sam, 30 Nov 2026), added here to profiles made before them
+    items = st.session_state.setdefault(kind, [])
+    if kind == 'profiles':
+        for entry in items:
+            for name, value in figures.PROFILE_OPTIONS.items():
+                entry.setdefault(name, value)
+    return items
 
 
 def _add(kind, values):
-    # Callback of the Add buttons: a new probe or profile, with a new id
+    # Callback of the Add buttons: a new probe or profile, with a new id (and, for a
+    # profile, the default plot options)
     st.session_state[kind + '_next'] = st.session_state.get(kind + '_next', 0) + 1
     entry = dict(values, id=st.session_state[kind + '_next'], show=True)
+    if kind == 'profiles':
+        entry.update({name: value for name, value in figures.PROFILE_OPTIONS.items() if name not in entry})
     _items(kind).append(entry)
+
+
+def marks(run):
+    """
+    The marks of the probes and profiles for the maps, from the shared lists (without
+    drawing any widget), so that a figure can be drawn before its probe table and profiles:
+    the probes at the node nearest to each point, P1, P2...; the profiles A-A', B-B'...
+    Only those with 'On the map' ticked. Returns (probe marks, profile marks).
+    """
+    probe_marks = []
+    for i, entry in enumerate(_items('probes')):
+        if entry.get('show', True):
+            node = run.static.probe(entry['x'], entry['y'], names=[])
+            probe_marks.append((node['x'], node['y'], 'P%d' % (i + 1)))
+    profile_marks = [((e['ax'], e['ay']), (e['bx'], e['by']), figures.profile_name(i))
+                     for i, e in enumerate(_items('profiles'))
+                     if e.get('show', True) and (e['ax'], e['ay']) != (e['bx'], e['by'])]
+    return probe_marks, profile_marks
 
 
 def _remove(kind, ident):
@@ -214,7 +241,8 @@ def probes(view, run, table=None):
     default = _probe_default(run, len(probes))
     head, button = st.columns([5, 1])
     head.markdown('**Probes**: the values at the node nearest to each point')
-    button.button('Add probe', key=_key(view, 'add_probe'), on_click=_add_probe, args=(default,), width='stretch')
+    button.button('Add probe', key=_key(view, 'add_probe'), width='stretch',
+                  on_click=lambda: _add_probe(_probe_default(run, len(_items('probes')))))
     if not probes:
         st.caption('No probe yet: add one to read the values of every field at a point.')
         return []
@@ -243,54 +271,77 @@ def probes(view, run, table=None):
     return [(row['node x (m)'], row['node y (m)'], row['Probe']) for e, row in zip(probes, rows) if e['show']]
 
 
-def _profile_chart_options(view):
-    """Options of the profile plots (grids, axis labels, line), in an expander."""
-    k = lambda name: _key(view, 'profile_' + name)
-    defaults = figures.PROFILE_OPTIONS
-    with st.expander('Profile plot options', expanded=False):
-        c1, c2, c3, c4, c5 = st.columns(5)
+def _profile_options(view, entry):
+    """
+    The plot options of one profile (grids, axis labels, sampled points, line width), in a
+    popover of its card (Sam, 30 Nov 2026: the options of each profile with the profile),
+    bound to the profile in the shared list. Returns them.
+    """
+    with st.popover('Plot options', width='stretch'):
         options = {
-            'major_grid': c1.checkbox('Major grid', key=k('major_grid'), value=defaults['major_grid']),
-            'minor_grid': c2.checkbox('Minor grid', key=k('minor_grid'), value=defaults['minor_grid']),
-            'axis_labels': c3.checkbox('Axis labels', key=k('axis_labels'), value=defaults['axis_labels'],
-                                       help='Without them, the name of each field is written inside its plot'),
-            'markers': c4.checkbox('Sampled points', key=k('markers'), value=defaults['markers']),
-            'line_width': c5.slider('Line width', 0.5, 4.0, defaults['line_width'], 0.1, key=k('line_width')),
+            'major_grid': _bound(st.checkbox, 'Major grid', 'profiles', entry, 'major_grid', view),
+            'minor_grid': _bound(st.checkbox, 'Minor grid', 'profiles', entry, 'minor_grid', view),
+            'axis_labels': _bound(st.checkbox, 'Axis labels', 'profiles', entry, 'axis_labels', view,
+                                  help='Without them, the name of each field is written inside its plot'),
+            'markers': _bound(st.checkbox, 'Sampled points', 'profiles', entry, 'markers', view),
+            'line_width': _bound(st.slider, 'Line width', 'profiles', entry, 'line_width', view,
+                                 min_value=0.5, max_value=4.0, step=0.1),
         }
     return options
 
 
+def profile_png(view, run_key, tag, entry, index, data_for):
+    """
+    The plot of one profile (PNG bytes, cached) and its data: data_for(A, B) gives the data
+    along its line; tag: what it shows (e.g. the figure key and the step). (None, None) if
+    A and B are the same point. Used by the cards and to draw a movie beforehand.
+    """
+    A, B = (entry['ax'], entry['ay']), (entry['bx'], entry['by'])
+    if A == B:
+        return None, None
+    name = figures.profile_name(index)
+    plot_options = {option: entry[option] for option in figures.PROFILE_OPTIONS}
+    data = data_for(A, B)
+    colour = figures.line_colour(index)
+    cache = json.dumps([tag, A, B, name, plot_options], sort_keys=True)
+    png = compute.figure_bytes('profile:' + view, run_key, cache, 'png', common.SCREEN_DPI,
+                               lambda: figures.plot_profile(data, colour, name=name, **plot_options))
+    return png, data
+
+
 def profiles(view, run, run_key, tag, data_for):
     """
-    The profiles: Add button, plot options and one card per profile, two per row. Returns
-    the marks for the map. run_key: identifies the cached plots; tag: what the profiles show
-    (part of their cache key and of the CSV names, e.g. the figure key and the step);
-    data_for(A, B): the profile data along A -> B (views.profile or its dynamic version).
+    The profiles: Add button and one card per profile, two per row, each with its line,
+    its plot options, its plot and its CSV. Returns the marks for the map. run_key:
+    identifies the cached plots; tag: what the profiles show (part of their cache key and
+    of the CSV names, e.g. the figure key and the step); data_for(A, B): the profile data
+    along A -> B (views.profile or its dynamic version). Named A-A', B-B'... (Sam, 30 Nov 2026).
     """
     profiles = _items('profiles')
     head, button = st.columns([5, 1])
-    head.markdown('**Profiles**: the fields of the figure along a line A → B')
-    button.button('Add profile', key=_key(view, 'add_profile'), on_click=_add,
-                  args=('profiles', _profile_default(run, len(profiles))), width='stretch')
+    head.markdown("**Profiles**: the fields of the figure along a line, A → A′, B → B′...")
+    # The line of the new profile is chosen when the button is pressed (from the number of
+    # profiles then), so that two quick clicks do not give two profiles on the same line
+    button.button('Add profile', key=_key(view, 'add_profile'), width='stretch',
+                  on_click=lambda: _add('profiles', _profile_default(run, len(_items('profiles')))))
     if not profiles:
         st.caption('No profile yet: add one (the first one runs along the surface, the top row of nodes).')
         return []
-    plot_options = _profile_chart_options(view)
     surface = _profile_default(run, 0)
     marks = []
     for start in range(0, len(profiles), 2):
         columns = st.columns(2)
         for column, (i, entry) in zip(columns, list(enumerate(profiles))[start:start + 2]):
-            label = str(i + 1)
+            name = figures.profile_name(i)
             with column.container(border=True):
-                st.markdown(_swatch('Profile %s: A%s → B%s' % (label, label, label), figures.mark_colour(i)),
+                st.markdown(_swatch("Profile %s – %s′" % (name, name), figures.mark_colour(i)),
                             unsafe_allow_html=True)
                 c1, c2, c3, c4 = st.columns(4)
-                xa = _bound(c1.number_input, 'A x', 'profiles', entry, 'ax', view, format='%g', step=100.0)
-                ya = _bound(c2.number_input, 'A y', 'profiles', entry, 'ay', view, format='%g', step=100.0)
-                xb = _bound(c3.number_input, 'B x', 'profiles', entry, 'bx', view, format='%g', step=100.0)
-                yb = _bound(c4.number_input, 'B y', 'profiles', entry, 'by', view, format='%g', step=100.0)
-                c1, c2, c3 = st.columns(3)
+                xa = _bound(c1.number_input, name + ' x', 'profiles', entry, 'ax', view, format='%g', step=100.0)
+                ya = _bound(c2.number_input, name + ' y', 'profiles', entry, 'ay', view, format='%g', step=100.0)
+                xb = _bound(c3.number_input, name + '′ x', 'profiles', entry, 'bx', view, format='%g', step=100.0)
+                yb = _bound(c4.number_input, name + '′ y', 'profiles', entry, 'by', view, format='%g', step=100.0)
+                c1, c2, c3, c4 = st.columns(4)
                 show = _bound(c1.checkbox, 'On the map', 'profiles', entry, 'show', view)
 
                 def to_surface(ident=entry['id']):
@@ -301,22 +352,20 @@ def profiles(view, run, run_key, tag, data_for):
 
                 c2.button('Surface', key=_key(view, 'surface%d' % entry['id']), on_click=to_surface,
                           help='Along the top row of nodes, from one side of the grid to the other', width='stretch')
-                c3.button('Remove', key=_key(view, 'remove_profile%d' % entry['id']), on_click=_remove,
+                with c3:
+                    _profile_options(view, entry)
+                c4.button('Remove', key=_key(view, 'remove_profile%d' % entry['id']), on_click=_remove,
                           args=('profiles', entry['id']), width='stretch')
-                if (xa, ya) == (xb, yb):
-                    st.caption('A and B are the same point.')
+                png, data = profile_png(view, run_key, tag, entry, i, data_for)
+                if png is None:
+                    st.caption('Both ends are the same point.')
                     continue
-                data = data_for((xa, ya), (xb, yb))
-                colour = figures.line_colour(i)
-                cache = json.dumps([tag, xa, ya, xb, yb, label, plot_options], sort_keys=True)
-                st.image(compute.figure_bytes('profile:' + view, run_key, cache, 'png', common.SCREEN_DPI,
-                                              lambda: figures.plot_profile(data, colour, **plot_options)),
-                         width='stretch')
+                common.show_png(png)
                 st.download_button('CSV', pd.DataFrame(data).to_csv(index=False),
-                                   file_name='profile_%s_%s.csv' % (label, tag), mime='text/csv',
+                                   file_name='profile_%s_%s.csv' % (name, tag), mime='text/csv',
                                    key=_key(view, 'profile_csv%d' % entry['id']), on_click='ignore')
                 if show:
-                    marks.append(((xa, ya), (xb, yb), label))
+                    marks.append(((xa, ya), (xb, yb), name))
     return marks
 
 
@@ -352,14 +401,11 @@ def render(view, run_state, form):
     style, step = views.style_for(item, options)
     extra = {'plane_angle': form.get('plane_angle')}
 
-    # The figure goes first on the page but is drawn last, once the probes and profiles
-    # (drawn under it) are known: an empty slot keeps its place
+    # The figure, with the marks of the probes and profiles (from the shared lists), then
+    # the probe table and the profiles under it
+    probe_marks, profile_marks = marks(run)
     _, middle, _ = st.columns([1, 3, 1])
-    slot = middle.empty()
-    probe_marks = probes(view, run)
-    profile_marks = profiles(view, run, run_state['key'], item.key,
-                             lambda A, B: views.profile(run, item, A, B))
-    with slot.container():
+    with middle:
         res = item.results(run, options)
         # Everything that changes the figure goes into the label of its cache entry
         label = json.dumps({'style': style, 'step': step, 'spacing': options.get('arrow_spacing'), 'extra': extra,
@@ -369,3 +415,5 @@ def render(view, run_state, form):
             return figures.add_overlays(item.draw(res, run, style, step, extra), probe_marks, profile_marks)
 
         common.show_figure(view + ':' + item.key, run_state['key'], label, draw, file_stem=item.key)
+    probes(view, run)
+    profiles(view, run, run_state['key'], item.key, lambda A, B: views.profile(run, item, A, B))

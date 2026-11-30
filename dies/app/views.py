@@ -28,6 +28,12 @@ TRAJECTORIES = ('arrow_scale', 'arrow_spacing')
 # Options of the app that are not passed to plotting.py
 APP_OPTIONS = ('step', 'arrow_spacing')
 
+# Places of the text box of a map (the info_box option of plotting.py): above the map by
+# default in the app (Sam, 30 Nov 2026: so that it hides nothing), inside it (as the
+# scripts draw it) or none
+INFO_BOX_PLACES = ['outside', True, False]
+INFO_BOX_LABELS = {'outside': 'above the map', True: 'inside the map', False: 'none'}
+
 # Arrow spacings offered: one arrow every n nodes of the grid (0: the default one). The
 # defaults of these two lists are not None: a select box whose value is None shows no
 # choice after the page runs again
@@ -103,6 +109,8 @@ def _plane(which):
 # Fields of the profile, as (field, source, factor, label)
 _UX = ('ux', 'fine', 1.0, 'ux (m)')
 _UY = ('uy', 'fine', 1.0, 'uy (m)')
+# |u| in the plane: not a field of the results, computed from ux and uy (profile below)
+_UXY = ('uxy', 'fine', 1.0, '|u| (m)')
 _S1 = ('s1', 'fine', 1e-6, 'σ1 (MPa, compression +)')
 _S3 = ('s3', 'fine', 1e-6, 'σ3 (MPa, compression +)')
 
@@ -115,10 +123,10 @@ def _mpa(field, label):
 # drawn on the coarser grid of the scenario figures, or with the arrow spacing chosen)
 VIEWS = OrderedDict([
     ('Displacements', [
-        Figure('uxy', '|u| in the plane: arrows', 'coarse', ARROWS, 'm', [_UX, _UY], _displacement('uxy', 'vectors')),
+        Figure('uxy', '|u| in the plane: arrows', 'coarse', ARROWS, 'm', [_UXY], _displacement('uxy', 'vectors')),
         Figure('ux', 'ux: arrows', 'coarse', ARROWS, 'm', [_UX], _displacement('ux', 'vectors')),
         Figure('uy', 'uy: arrows', 'coarse', ARROWS, 'm', [_UY], _displacement('uy', 'vectors')),
-        Figure('uxy_contours', '|u| in the plane: colour map', 'fine', SCALAR + ('info_box',), 'm', [_UX, _UY],
+        Figure('uxy_contours', '|u| in the plane: colour map', 'fine', SCALAR + ('info_box',), 'm', [_UXY],
                _displacement('uxy', 'contours')),
         Figure('ux_contours', 'ux: colour map', 'fine', SCALAR + ('info_box',), 'm', [_UX],
                _displacement('ux', 'contours')),
@@ -289,6 +297,15 @@ def profile(run, item, A, B, n=200):
     out = run.static.profile(A, B, n, names=[])
     data = OrderedDict([('distance (m)', out['distance']), ('x (m)', out['x']), ('y (m)', out['y'])])
     for field, source, factor, label in item.profile:
-        values = _source(run, source).profile(A, B, n, names=[field])[field]
+        res = _source(run, source)
+        if field == 'uxy':
+            # |u| in the plane, from the profiles of ux and uy (Sam, 30 Nov 2026: one curve
+            # for the |u| figures, not those of ux and uy)
+            parts = res.profile(A, B, n, names=['ux', 'uy'], skip_nan=True)
+            values = np.hypot(parts['ux'], parts['uy'])
+        else:
+            # Points next to nodes without a value (e.g. the failure fields) take the mean of
+            # the nodes around them that have one, so that the profile has no false gaps
+            values = res.profile(A, B, n, names=[field], skip_nan=True)[field]
         data[label] = values*factor
     return data

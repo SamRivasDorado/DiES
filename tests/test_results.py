@@ -159,3 +159,23 @@ if __name__ == '__main__':
         test()
         print('OK  ', test.__name__)
     print(len(tests), 'tests passed')
+
+
+def test_profile_skip_nan():
+    """profile(skip_nan=True) (Phase 4, 30 Nov 2026): a point next to NaN nodes takes the mean of
+    its nodes with a value; with all four NaN it stays NaN; finite fields are unchanged."""
+    from results import DiESResults
+    x, y = np.meshgrid(np.arange(5.0), np.arange(4.0))
+    field = x + 10*y
+    holes = field.copy()
+    holes[1, 2] = np.nan
+    res = DiESResults(x, y, {'f': field, 'h': holes})
+    A, B = (0, 1.5), (4, 1.5)
+    plain = res.profile(A, B, 41, names=['f', 'h'])
+    filled = res.profile(A, B, 41, names=['f', 'h'], skip_nan=True)
+    np.testing.assert_allclose(filled['f'], plain['f'])
+    assert np.isnan(plain['h']).sum() > 0 and not np.isnan(filled['h']).any()
+    # At (2, 1.5): nodes (2, 1) is NaN, (2, 2) = 22 -> 22
+    assert np.isclose(filled['h'][20], 22.0)
+    all_nan = DiESResults(x, y, {'h': np.full(field.shape, np.nan)})
+    assert np.isnan(all_nan.profile(A, B, 5, names=['h'], skip_nan=True)['h']).all()
