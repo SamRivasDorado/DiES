@@ -49,9 +49,9 @@ def drawing_options(view, item, cell):
     """
     The drawing options of a view, always visible beside the figure, in groups (Sam, 9 Dec
     2026: a consistent panel; each row holds widgets of one kind, so they line up):
-    colours (colour map and text box; min and max, empty for the automatic range; colours
-    centred on 0), contours (contours and labels; the step, empty for automatic), arrows
-    (density and length) and the map (profile lines). Those the figure does not take are
+    colours (colour map; min and max, empty for the automatic range; colours centred on 0),
+    contours (contours and labels; the step, empty for automatic), arrows (density and
+    length) and what else goes on the map (the text box, the profile lines). Those the figure does not take are
     disabled (so they keep their values when the figure changes). Returns a dict with the
     options of plotting.STYLE_DEFAULTS, 'step', 'arrow_spacing' (None where automatic or
     not set) and 'profile_lines'. cell: the smallest spacing of the grid nodes, in m (for
@@ -63,12 +63,8 @@ def drawing_options(view, item, cell):
     options = {}
 
     common.group('Colours')
-    c1, c2 = st.columns(2)
-    options['cmap'] = c1.selectbox('Colour map', views.COLOUR_MAPS, key=k('cmap'), disabled=not takes('cmap'),
+    options['cmap'] = st.selectbox('Colour map', views.COLOUR_MAPS, key=k('cmap'), disabled=not takes('cmap'),
                                    format_func=lambda name: name or 'figure default') or None
-    options['info_box'] = c2.selectbox('Text box', views.INFO_BOX_PLACES, key=k('info_box'),
-                                       format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'),
-                                       help='The box with the driving stresses (and the material)')
     options['limits'] = common.limits_inputs(k, unit, takes('limits'))
     options['center_zero'] = st.checkbox('Colours centred on 0', key=k('center_zero'),
                                          disabled=not takes('center_zero'),
@@ -97,6 +93,9 @@ def drawing_options(view, item, cell):
                                        help='Length of the arrows and trajectory segments, relative to the default')
 
     common.group('On the map')
+    options['info_box'] = st.selectbox('Text box', views.INFO_BOX_PLACES, key=k('info_box'),
+                                       format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'),
+                                       help='The box with the driving stresses (and the material)')
     # The lines of the profiles: off by default (Sam, 9 Dec 2026)
     options['profile_lines'] = st.checkbox('Profile lines', key=k('profile_lines'), value=False,
                                            help='The lines A–A′, B–B′... of the Profiles tab')

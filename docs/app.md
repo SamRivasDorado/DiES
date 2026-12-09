@@ -50,10 +50,10 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     - on the left, the figure, with its PNG, PDF and SVG downloads; on the right, at the same
       height, the selector of its figures and its **drawing options**, always visible, in groups
       whose rows each hold widgets of one kind, so that they line up (Sam, 9 Dec 2026): *Colours*
-      (colour map; the text box, above the map by default, so that it hides nothing, inside it,
-      as the scripts draw it, or none; min and max, empty for the automatic range; colours
-      centred on 0), *Contours* (contours, labels; the step, empty for automatic), *Arrows*
-      (density, one arrow every n nodes, and length) and *On the map* (profile lines, off by
+      (colour map; min and max, empty for the automatic range; colours centred on 0), *Contours*
+      (contours, labels; the step, empty for automatic), *Arrows* (density, one arrow every n
+      nodes, and length) and *On the map* (the text box, above the map by default, so that it
+      hides nothing, inside it, as the scripts draw it, or none; the profile lines, off by
       default); those a figure does not take are disabled;
     - under them, across the page, the **probes** (their explanation in the (?) next to the
       title, and *Add probe* next to it, as for the lines and plots of the Profiles tab): one table with a row per probe (none at
@@ -101,12 +101,12 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     failure of each node up to the step shown (its driving stress, its share of the final load
     or its step), and the evolution of the failure states (nodes of each mode against the
     driving stress; one chart of the whole run, without step controls or probes). The drawing
-    options, in groups as in the Single model: *Colours* (colour map, text box, min and max, the
-    same colours in every step, the range of the final step, on by default, centred on 0),
+    options, in groups as in the Single model: *Colours* (colour map, min and max, the same colours
+    in every step, the range of the final step, on by default, centred on 0),
     *Contours*, *Failure planes* (traces, the red mesh over the nodes above failure, the density
     of the traces, by default that of the scenario file, `output.figures.dynamic.downscaling`,
     and their length), *Values* (the first failure as driving stress, % of the final load or
-    step; the evolution as % of all the nodes) and *On the map* (profile lines). Under the figure: the PNG of the step, and the
+    step; the evolution as % of all the nodes) and *On the map* (text box, profile lines). Under the figure: the PNG of the step, and the
     **movie** of all the steps of the output as an animated GIF, drawn as on screen, at the
     speed of the player. The probes give, at the step shown, the failure state, σn, τ and θ at
     the node, and the step and driving stress of its first failure (up to that step). Before

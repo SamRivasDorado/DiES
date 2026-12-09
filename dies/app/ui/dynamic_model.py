@@ -172,7 +172,8 @@ def drawing_options(item, cell, downscaling):
     """
     The drawing options of an output of the player, beside its figure, in groups as those
     of the Single model (Sam, 9 Dec 2026: a consistent panel; the widgets the output does
-    not take are disabled): colours, contours, failure planes, values and the map. Returns
+    not take are disabled): colours, contours, failure planes, values, and what else goes on
+    the map (the text box, the profile lines). Returns
     a dict with the options of plotting.STYLE_DEFAULTS and those of the app
     (dynamic_views.APP_OPTIONS, 'profile_lines'). cell: the smallest spacing of the nodes
     (m); downscaling: the trace spacing of the scenario.
@@ -182,11 +183,8 @@ def drawing_options(item, cell, downscaling):
     options = {}
 
     common.group('Colours')
-    c1, c2 = st.columns(2)
-    options['cmap'] = c1.selectbox('Colour map', views.COLOUR_MAPS, key=_k('cmap'), disabled=not takes('cmap'),
+    options['cmap'] = st.selectbox('Colour map', views.COLOUR_MAPS, key=_k('cmap'), disabled=not takes('cmap'),
                                    format_func=lambda name: name or 'figure default') or None
-    options['info_box'] = c2.selectbox('Text box', views.INFO_BOX_PLACES, key=_k('info_box'),
-                                       format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'))
     options['limits'] = common.limits_inputs(_k, unit, takes('limits'))
     c1, c2 = st.columns(2)
     options['same_range'] = c1.checkbox('Same in every step', key=_k('same_range'), value=True,
@@ -225,6 +223,9 @@ def drawing_options(item, cell, downscaling):
     options['share'] = st.checkbox('Evolution as % of all the nodes', key=_k('share'), disabled=not takes('share'))
 
     common.group('On the map')
+    options['info_box'] = st.selectbox('Text box', views.INFO_BOX_PLACES, key=_k('info_box'),
+                                       format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'),
+                                       help='The box with the driving stresses of the step')
     # The lines of the profiles: off by default (Sam, 9 Dec 2026)
     options['profile_lines'] = st.checkbox('Profile lines', key=_k('profile_lines'), value=False,
                                            disabled=not item.is_map, help='The lines A–A′, B–B′... of the Profiles tab')
