@@ -471,6 +471,12 @@ def compute_dynamic_model(crack_inputs,model_inputs,dx,dy,dz,rx,ry,g,litho,inves
         
         current={'failure_sn':sn, 'failure_ss':ss, 'failure_theta':angle, 'failure_mode':mode,
                  'above_failure':above, 'failure_jumped':np.where(jumped, 1.0, 0.0)}
+        # Orientation of sigma1 at failure (deg, counterclockwise from +x; NaN where the node
+        # has no failure plane). With failure_theta it gives both conjugate shear planes,
+        # sigma1 -/+ (90 - theta): only the one dipping towards the crack is in the plane_*
+        # fields (Phase 4, 9 Dec 2026: to draw either set or both)
+        current['failure_s1a']=np.where(np.isin(mode, ('Mode I', 'Mixed-mode I-II', 'Mode II - tension-compression',
+                                                      'Mode II - compression')), s1a, np.nan)
         current.update(planes)
         
         # This ensures that the first tensile or shear failure values (or 'Above')
@@ -550,7 +556,7 @@ def compute_failure_state(res):
 
 
 def dynamic_model(crack_inputs,model_inputs,dx,dy,dz,rx,ry,g,litho,investigation_range,xlims,ylims,resolution,downscaling,plotting,folder,
-                  layer_tops=None):
+                  layer_tops=None,planes='both'):
     """
 
     Parameters
@@ -615,6 +621,9 @@ def dynamic_model(crack_inputs,model_inputs,dx,dy,dz,rx,ry,g,litho,investigation
     folder : path in which to save the figures, as a str
     layer_tops : None (a single layer, as until Nov 2026), or the y of the top
     of each layer in m, from the top down (see single_model and layered_inputs).
+    planes : the failure planes drawn (Dec 2026): 'both' conjugates (default),
+    or only those dipping 'towards' the crack (the figures until then) or 'away'
+    from it (see plotting.plot_dynamic_step).
 
     Returns
     -------
@@ -649,7 +658,9 @@ def dynamic_model(crack_inputs,model_inputs,dx,dy,dz,rx,ry,g,litho,investigation
         for step_results in results:
             meta=step_results.metadata
             # The same colour range for every step: that of the final step (Nov 2026)
-            figure=dies_plotting.plot_dynamic_step(step_results, downscaling, color_range)
+            # planes (Dec 2026): both conjugate failure planes by default, or 'towards' the
+            # crack (the only ones drawn until then) or 'away' from it
+            figure=dies_plotting.plot_dynamic_step(step_results, downscaling, color_range, planes)
             figure.savefig(os.path.join(folder,'sn'+'_'+str(round(shear/1e9,2))+'_'+str(young/1e9)+'_'+str(tension/1e6)
                                         +'_'+str(meta['step'])+'_'+str(round(meta['dx']/1e6,2))+'_MPa.png'),dpi=300)
             plt.close(figure)

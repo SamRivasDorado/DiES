@@ -201,6 +201,11 @@ def test_player_of_the_dynamic_model():
     assert app.session_state['Dynamic.step'] == 2
     assert any(c.value.startswith('Step 2 of 32') for c in app.caption)
     app.button(key='Dynamic.last').click().run()
+    # The sets of failure planes (9 Dec 2026): both by default, towards or away from the crack
+    assert app.selectbox(key='Dynamic.planes').value == 'both'
+    for planes in ('towards', 'away', 'both'):
+        app.selectbox(key='Dynamic.planes').set_value(planes).run()
+        assert not app.exception, planes
     for output in ('planes', 'shear', 'failure_mode', 'first_failure', 'evolution'):
         app.selectbox(key='Dynamic.output').set_value(output).run()
         assert not app.exception, output

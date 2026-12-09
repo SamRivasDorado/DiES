@@ -147,6 +147,7 @@ dyn.step_loads()                   # driving stress of each step: the largest of
 dyn.failure_load()                 # driving stress at which each node first failed (Pa, NaN = never)
 dyn.failure_load(10)               # the same, counting only the first 10 steps
 fig = plotting.plot_dynamic_step(dyn[k], 2, color_range, cmap='magma', traces=False)
+fig = plotting.plot_dynamic_step(dyn[k], 2, color_range, 'towards')  # only the planes dipping towards the crack
 fig = plotting.plot_field(dyn[k], 'failure_ss', factor=1.0)   # any field as a colour map
 fig = plotting.plot_first_failure(dyn, upto=10)               # load of the first failure, up to step 10
 fig = plotting.plot_failure_evolution(dyn, current=10)        # nodes of each failure state vs the load
@@ -156,7 +157,7 @@ Figures of the dynamic model (the app plays them step by step, see `docs/app.md`
 
 | Function | What it draws | Options |
 |---|---|---|
-| `plot_dynamic_step(step, downscaling, color_range)` | σn on the failure planes, with the traces of the planes (one every `downscaling` nodes), the line σn = 0 and a red mesh over the nodes above failure. Unchanged by default. | `cmap`, `limits` (instead of `color_range`), `contours` (σn = 0), `info_box`, `arrow_scale` (trace length), `above` (red mesh), `traces` |
+| `plot_dynamic_step(step, downscaling, color_range, planes='both')` | σn on the failure planes, with the traces of the planes (one every `downscaling` nodes), the line σn = 0 and a red mesh over the nodes above failure. `planes` (Dec 2026): `'both'` conjugate shear planes of each node (default; green the one at σ1 − δ, red the one at σ1 + δ, δ = 90° − θ, as in the trajectories with planes), `'towards'` the crack (the figure until Dec 2026, coloured by failure mode) or `'away'` from it; mode I planes, blue. Results saved before Dec 2026 have no `failure_s1a` and draw `'towards'`, with a warning. | `cmap`, `limits` (instead of `color_range`), `contours` (σn = 0), `info_box`, `arrow_scale` (trace length), `above` (red mesh), `traces` |
 | `plot_field(res, field, label, factor, step)` | Any field as a colour map with contours (e.g. `failure_ss`, τ on the failure planes). | as `plot_stresses` |
 | `plot_first_failure(dyn, upto, unit)` | The driving stress (`unit='MPa'`), the share of the final load (`'percent'`) or the step (`'step'`) at which each node first failed, counting the first `upto` steps; light grey where it has not failed. The colours keep the range of the whole run, so that the failure zone can be watched growing. | `cmap` (viridis), `limits`, `info_box` |
 | `plot_failure_evolution(dyn, current, share)` | Number of nodes (or % of all, `share=True`) in each failure state against the driving stress, in the colours of `plot_failure_modes`; a dashed line at step `current`. | |
@@ -164,9 +165,13 @@ Figures of the dynamic model (the app plays them step by step, see `docs/app.md`
 The failure-state map of a step is `plot_failure_modes(dyn[k])`.
 
 Each step holds `failure_sn`, `failure_ss` (MPa), `failure_theta` (degrees), `failure_mode`,
-`above_failure`, `failure_jumped` and the seven orientations of the failure planes `plane_*`
-(radians, counterclockwise from +x). `dynamic_model(..., plotting=True, folder=...)` still saves
-the same figures, with the same file names.
+`above_failure`, `failure_jumped`, the seven orientations of the failure planes `plane_*`
+(radians, counterclockwise from +x; for the shear modes, the conjugate plane dipping towards the
+crack) and, since Dec 2026, `failure_s1a`, the orientation of σ1 at failure (degrees; NaN where
+the node has no failure plane), which with `failure_theta` gives both conjugate shear planes,
+σ1 ∓ (90° − θ). `dynamic_model(..., plotting=True, folder=...)` saves the figures with the same
+file names; since Dec 2026 they draw both conjugate planes (`planes='both'`, its new last
+argument; `'towards'` gives the figures of before).
 
 Since Phase 2, point 3B (Nov 2026), the failure criterion is analytical (see
 `docs/failure_criterion.md`). A node that goes from `'Below'` to `'Above'` between two steps

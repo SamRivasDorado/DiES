@@ -103,9 +103,10 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     driving stress; one chart of the whole run, without step controls or probes). The drawing
     options, in groups as in the Single model: *Colours* (colour map, min and max, the same colours
     in every step, the range of the final step, on by default, centred on 0),
-    *Contours*, *Failure planes* (traces, the red mesh over the nodes above failure, the density
-    of the traces, by default that of the scenario file, `output.figures.dynamic.downscaling`,
-    and their length), *Values* (the first failure as driving stress, % of the final load or
+    *Contours*, *Failure planes* (which planes: both conjugates, green and red, by default, or
+    only those dipping towards or away from the crack, coloured by failure mode; traces, the red
+    mesh over the nodes above failure, the density of the traces, by default that of the
+    scenario file, `output.figures.dynamic.downscaling`, and their length), *Values* (the first failure as driving stress, % of the final load or
     step; the evolution as % of all the nodes) and *On the map* (text box, profile lines). Under the figure: the PNG of the step, and the
     **movie** of all the steps of the output as an animated GIF, drawn as on screen, at the
     speed of the player. The probes give, at the step shown, the failure state, σn, τ and θ at
@@ -119,7 +120,8 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     step of the first failure; the map of reference, an output of the player at that step.
   - **Export**: a ZIP with what `dies run` writes for the dynamic scenario: the scenario, the
     static and dynamic results (`dynamic_results.npz`, `dynamic_final_step.csv`), the figures of
-    the final load chosen and the figure of one step in n (`dynamic_step_<step>`).
+    the final load chosen and the figure of one step in n (`dynamic_step_<step>`), with the
+    failure planes chosen (both by default).
 
 Units in the forms: m, MPa, GPa (E), kg/m³, m/s². The saved YAML writes every value with its unit.
 

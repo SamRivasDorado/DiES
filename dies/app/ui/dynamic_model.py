@@ -201,6 +201,12 @@ def drawing_options(item, cell, downscaling):
                                             disabled=not (takes('contour_labels') and options['contours']))
 
     common.group('Failure planes')
+    options['planes'] = st.selectbox('Planes', list(dynamic_views.PLANE_SET_LABELS), key=_k('planes'),
+                                     format_func=dynamic_views.PLANE_SET_LABELS.get, disabled=not takes('planes'),
+                                     help='The two conjugate shear planes of each node (green: σ1 − δ, red: σ1 + δ, as '
+                                          'in the trajectories with planes), or only those dipping towards the crack '
+                                          '(the figure of the original scripts) or away from it, in the colour of '
+                                          'their failure mode. Mode I planes, blue')
     c1, c2 = st.columns(2)
     options['traces'] = c1.checkbox('Traces', key=_k('traces'), value=True, disabled=not takes('traces'),
                                     help='The traces of the failure planes')
@@ -453,13 +459,15 @@ def render_export(run_state, form, downscaling):
                             key='dynexport.every', help='dynamic_step_<step> figures (σn and failure planes): one '
                                                         'step in n, and the last one; 0: none')
     spacing = c3.number_input('Trace spacing (nodes)', 1, 50, downscaling, 1, key='dynexport.spacing')
+    planes = c2.selectbox('Failure planes of the step figures', list(dynamic_views.PLANE_SET_LABELS),
+                          key='dynexport.planes', format_func=dynamic_views.PLANE_SET_LABELS.get)
     fmt = c4.selectbox('Figure format', ['png', 'pdf', 'svg'], key='dynexport.format')
     dpi = c4.number_input('Resolution (dpi)', 50, 600, 200, 50, key='dynexport.dpi', disabled=fmt != 'png')
-    request = json.dumps([run_state['key'], form.get('plane_angle'), results, chosen, every, spacing, fmt, dpi])
+    request = json.dumps([run_state['key'], form.get('plane_angle'), results, chosen, every, spacing, planes, fmt, dpi])
     if st.button('Prepare the ZIP', key='dynexport.prepare', disabled=not (results or chosen or every)):
         with st.spinner('Writing the results and drawing the figures...'):
             data, files = export.export_zip(run, form.get('plane_angle'), results, chosen, fmt, dpi,
-                                            dynamic={'show_every': every, 'downscaling': spacing})
+                                            dynamic={'show_every': every, 'downscaling': spacing, 'planes': planes})
         st.session_state['dynexport.zip'] = (request, data, files)
     prepared = st.session_state.get('dynexport.zip')
     if prepared and prepared[0] == request:

@@ -122,7 +122,7 @@ in one `ScenarioError` (a subclass of `InputError`).
 |---|---|---|
 | `results` | `[npz]` | `npz` and/or `csv`. |
 | `figures.static` | none | List of figure names (table below), or `all`. |
-| `figures.dynamic` | none | `show_every` (default 4: one step in 4 and the last one) and `downscaling` (default 1: one plane trace every n nodes). Only in a dynamic analysis. All steps use the colour range of the final step. |
+| `figures.dynamic` | none | `show_every` (default 4: one step in 4 and the last one), `downscaling` (default 1: one plane trace every n nodes) and `planes` (default `both`: the two conjugate shear planes of each node, green and red; `towards` or `away`: only those dipping towards or away from the crack, coloured by failure mode). Only in a dynamic analysis. All steps use the colour range of the final step. |
 | `format` | `png` | `png`, `pdf` or `svg`. |
 | `dpi` | 200 | Resolution of the figures. |
 

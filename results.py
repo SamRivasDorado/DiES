@@ -71,6 +71,8 @@ FIELD_INFO = {
     'failure_sn': ('MPa', 'normal stress on the failure plane at failure (first failure is kept), compression positive'),
     'failure_ss': ('MPa', 'shear stress on the failure plane at failure (first failure is kept)'),
     'failure_theta': ('deg', 'angle between sigma1 and the normal to the failure plane'),
+    'failure_s1a': ('deg', 'orientation of sigma1 at failure, counterclockwise from +x (with failure_theta it gives '
+                           'both conjugate planes)'),
     'failure_mode': ('', "failure mode: 'Below', 'Above', 'Mode I', 'Mixed-mode I-II', "
                          "'Mode II - tension-compression', 'Mode II - compression' or 'Singular'"),
     'above_failure': ('', '0 where the node is above failure, NaN elsewhere (as drawn in red)'),

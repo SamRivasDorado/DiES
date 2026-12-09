@@ -237,3 +237,39 @@ def test_dynamic_figures_take_their_options():
         plotting.plot_first_failure(dyn, unit='km')
     with pytest.raises(plotting.PlotError):
         plotting.plot_dynamic_step(dyn[0], 1, color_range, above='yes')
+
+
+def test_dynamic_failure_planes_sets():
+    """plot_dynamic_step(planes=...) (9 Dec 2026): both conjugates by default (green and red), only
+    those dipping towards the crack (as until then) or away from it; old results without
+    failure_s1a draw 'towards' with a warning."""
+    import warnings
+    dyn = _dynamic()
+    last = dyn[-1]
+    assert 'failure_s1a' in last
+    # Shear nodes: the stored plane is one of sigma1 -/+ delta
+    mode = np.asarray(last['failure_mode']).astype(str)
+    shear = np.isin(mode, ('Mixed-mode I-II', 'Mode II - tension-compression', 'Mode II - compression'))
+    stored = np.nanmax(np.stack([last[n] for n in ('plane_comp_right', 'plane_comp_left', 'plane_tc_right',
+                                                   'plane_tc_left', 'plane_mixed_right', 'plane_mixed_left')]), axis=0)
+    s1a = np.radians(last['failure_s1a'])
+    delta = np.radians(90 - last['failure_theta'])
+    # Plane orientations are directions modulo pi: compare sin of twice the difference
+    close = lambda a, b: np.abs(np.sin(a - b)) < 1e-9
+    assert np.all((close(stored, s1a - delta) | close(stored, s1a + delta))[shear])
+    # Every set draws (towards: one quiver per mode and side; both: green, red and mode I)
+    quivers = {}
+    for planes in plotting.PLANE_SETS:
+        fig = plotting.plot_dynamic_step(last, 2, None, planes)
+        quivers[planes] = sum(type(c).__name__ == 'Quiver' for c in fig.axes[0].collections)
+        plt.close(fig)
+    assert quivers == {'both': 3, 'towards': 7, 'away': 4}
+    with pytest.raises(plotting.PlotError):
+        plotting.plot_dynamic_step(last, 2, None, 'sideways')
+    # Results saved before December 2026
+    from results import DiESResults
+    old = DiESResults(last.x, last.y, {n: last[n] for n in last.names() if n != 'failure_s1a'}, last.metadata)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        plt.close(plotting.plot_dynamic_step(old, 2, None, 'both'))
+    assert any('failure_s1a' in str(w.message) for w in caught)

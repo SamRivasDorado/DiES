@@ -37,7 +37,7 @@ def export_zip(run, plane_angle=None, results=('npz', 'csv'), figures=DEFAULT_FI
     optimal angle); results: 'npz' and/or 'csv'; figures: names of STATIC_FIGURES; fmt:
     'png', 'pdf' or 'svg'; dpi: resolution of the PNG figures.
     dynamic: None for the single model (a static analysis); for a dynamic run, the
-    output.figures.dynamic section, {'show_every': n, 'downscaling': m} (the figure of
+    output.figures.dynamic section, {'show_every': n, 'downscaling': m, 'planes': ...} (the figure of
     one step in n, and the last one: dynamic_step_<step>; show_every 0: no step figures),
     and the dynamic results are written too (dynamic_results.npz, dynamic_final_step.csv).
     """
@@ -56,7 +56,8 @@ def export_zip(run, plane_angle=None, results=('npz', 'csv'), figures=DEFAULT_FI
     sections = {'static': list(figures)}
     if dynamic is not None and dynamic.get('show_every'):
         sections['dynamic'] = {'show_every': int(dynamic['show_every']),
-                               'downscaling': int(dynamic.get('downscaling') or 1)}
+                               'downscaling': int(dynamic.get('downscaling') or 1),
+                               'planes': dynamic.get('planes') or 'both'}
     raw['output'] = {'results': list(results), 'figures': sections, 'format': fmt, 'dpi': int(dpi)}
     with tempfile.TemporaryDirectory() as tmp:
         # The scenario as a YAML file, so that the ZIP holds scenario.yaml (write() copies it)

@@ -31,6 +31,8 @@ first failure of each node (up to a step), plot_failure_evolution the number of 
 in each failure state against the load; plot_field maps any field.
 """
 
+import warnings
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
@@ -618,7 +620,11 @@ def dynamic_color_range(dyn):
     return tuple(true_min_max(dyn[-1]['failure_sn']))
 
 
-def plot_dynamic_step(step, downscaling, color_range=None, **options):
+# The sets of failure planes plot_dynamic_step can draw (Phase 4, 9 Dec 2026)
+PLANE_SETS = ('both', 'towards', 'away')
+
+
+def plot_dynamic_step(step, downscaling, color_range=None, planes='both', **options):
     """
     Figure of one step of the dynamic model (the drawing code formerly inside
     the loop of dynamic_model, moved unchanged in Nov 2026).
@@ -630,9 +636,18 @@ def plot_dynamic_step(step, downscaling, color_range=None, **options):
     Nov 2026.
     
     It maps the normal stress on the failure planes (MPa), marks in red the
-    nodes above failure and draws the traces of the failure planes: mode II
-    under compression (red), mode II tension-compression (purple), mixed-mode
-    I-II (dodgerblue) and mode I (blue), as (cos b, sin b).
+    nodes above failure and draws the traces of the failure planes, as
+    (cos b, sin b). planes (Phase 4, 9 Dec 2026, Sam's choice; the default):
+    - 'both': the two conjugate shear planes of each node, sigma1 -/+ delta
+      (delta = 90 - theta, sigma1 at failure: failure_s1a), green and red as in
+      plot_stress_trajectories with planes;
+    - 'towards': the plane dipping towards the crack, the only one drawn until
+      Dec 2026, in the colour of its failure mode: mode II under compression
+      (red), mode II tension-compression (purple), mixed-mode I-II (dodgerblue);
+    - 'away': the other conjugate, dipping away from the crack, in the colours
+      of 'towards'.
+    Mode I planes (they contain sigma1) are blue in every case. Results saved
+    before Dec 2026 have no failure_s1a: they draw 'towards', with a warning.
 
     options (Phase 4, Nov 2026; their defaults give the figure of before): cmap,
     limits (instead of color_range), contours (the dashed line of sigma_n = 0),
@@ -640,7 +655,14 @@ def plot_dynamic_step(step, downscaling, color_range=None, **options):
     in red), traces (the traces of the failure planes).
     """
     style = _style(options, ('cmap', 'limits', 'contours', 'info_box', 'arrow_scale', 'above', 'traces'))
+    if planes not in PLANE_SETS:
+        raise PlotError('planes must be one of ' + ', '.join(repr(p) for p in PLANE_SETS) + ', not ' + repr(planes))
     _require(step, 'failure_sn', 'above_failure', 'plane_mode_I')
+    if planes != 'towards' and 'failure_s1a' not in step:
+        # Results saved before 9 Dec 2026 hold only the planes dipping towards the crack
+        warnings.warn("these results have no 'failure_s1a' (saved before Dec 2026): only the planes dipping "
+                      "towards the crack are drawn")
+        planes = 'towards'
     # Fields and metadata of the step
     meta = step.metadata
     upper_tip, lower_tip = _crack_tips(step)
@@ -676,17 +698,44 @@ def plot_dynamic_step(step, downscaling, color_range=None, **options):
           ('plane_mixed_right', 'plane_tc_right', 'plane_comp_right',
            'plane_mixed_left', 'plane_tc_left', 'plane_comp_left', 'plane_mode_I')}
     
-    # Plane traces at orientation b (counterclockwise from +x) are drawn as (cos b, sin b)
-    for name, colour in (('plane_comp_right', 'red'), ('plane_comp_left', 'red'),          # mode II, compression
-                         ('plane_tc_right', 'purple'), ('plane_tc_left', 'purple'),      # mode II, tension-compression
-                         ('plane_mixed_right', 'dodgerblue'), ('plane_mixed_left', 'dodgerblue'),  # mixed mode
-                         ('plane_mode_I', 'blue')):                                     # mode I
-        if not style['traces']:
-            break
-        # Traces 0.9 times the spacing between the traces drawn (Nov 2026; until then a fixed 250 m)
-        ax.quiver(x, y, np.cos(ds[name]), np.sin(ds[name]), headlength=0, headaxislength=0, pivot='middle',
+    # Plane traces at orientation b (counterclockwise from +x) are drawn as (cos b, sin b),
+    # 0.9 times the spacing between the traces drawn (Nov 2026; until then a fixed 250 m)
+    def traces(b, colour):
+        ax.quiver(x, y, np.cos(b), np.sin(b), headlength=0, headaxislength=0, pivot='middle',
                   scale=1/(0.9*trace_spacing*style['arrow_scale']), units='xy', width=0.08*trace_spacing,
                   headwidth=1, color=colour)
+
+    shear_names = ('plane_comp_right', 'plane_comp_left', 'plane_tc_right', 'plane_tc_left',
+                   'plane_mixed_right', 'plane_mixed_left')
+    if style['traces'] and planes == 'towards':
+        # The planes dipping towards the crack, in the colour of their failure mode (the figure
+        # of the original scripts)
+        for name, colour in (('plane_comp_right', 'red'), ('plane_comp_left', 'red'),          # mode II, compression
+                             ('plane_tc_right', 'purple'), ('plane_tc_left', 'purple'),      # mode II, tension-compression
+                             ('plane_mixed_right', 'dodgerblue'), ('plane_mixed_left', 'dodgerblue'),  # mixed mode
+                             ('plane_mode_I', 'blue')):                                     # mode I
+            traces(ds[name], colour)
+    elif style['traces']:
+        # The other conjugate of each shear plane, mirrored about sigma1 at failure: b' = 2 s1a - b
+        stored = np.fmax.reduce([np.where(np.isnan(step[name]), -np.inf, step[name]) for name in shear_names])
+        stored = np.where(np.isinf(stored), np.nan, stored)
+        s1a = np.radians(step['failure_s1a'])
+        other = 2*s1a - stored
+        if planes == 'away':
+            # Only the planes dipping away from the crack, in the colour of their failure mode
+            mode = np.asarray(step['failure_mode']).astype(str)
+            for modes, colour in ((('Mode II - compression',), 'red'), (('Mode II - tension-compression',), 'purple'),
+                                  (('Mixed-mode I-II',), 'dodgerblue')):
+                traces(downsample_2darray(np.where(np.isin(mode, modes), other, np.nan), downscaling), colour)
+        else:
+            # Both conjugates, coloured as in the trajectories with planes (plot_stress_trajectories):
+            # green the plane at sigma1 - delta, red the one at sigma1 + delta (delta = 90 - theta;
+            # Sam, 9 Dec 2026)
+            delta = np.radians(90 - step['failure_theta'])
+            has = ~np.isnan(stored)
+            traces(downsample_2darray(np.where(has, s1a - delta, np.nan), downscaling), '#4DAD4B')
+            traces(downsample_2darray(np.where(has, s1a + delta, np.nan), downscaling), '#FA422B')
+        traces(ds['plane_mode_I'], 'blue')   # mode I: one plane, containing sigma1
     
     # Box with the aperture or slip and the driving stresses reached at this step,
     # anchored at its bottom inside the axes (until Nov 2026 it ran over the x labels)

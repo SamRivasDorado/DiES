@@ -99,7 +99,7 @@ def test_dike_example_in_core_units():
     assert s.driving_stresses()[0] == pytest.approx(8e6)
     # 8 MPa at 0.25 MPa per step: 32 steps, as the tests (plot_gallery.investigation_range)
     assert s.investigation_range() == [i/32 for i in range(1, 33)]
-    assert d['output']['figures']['dynamic'] == {'show_every': 4, 'downscaling': 2}
+    assert d['output']['figures']['dynamic'] == {'show_every': 4, 'downscaling': 2, 'planes': 'both'}
 
 
 @pytest.mark.parametrize('path', sorted(glob.glob(os.path.join(EXAMPLES, '*.yaml'))))
@@ -334,3 +334,16 @@ def test_failure_state_figures():
     assert names == ['failure_mode', 'failure_ratio']
     import matplotlib.pyplot as plt
     plt.close('all')
+
+
+
+def test_dynamic_figures_planes_option():
+    """output.figures.dynamic.planes (9 Dec 2026): both by default; towards or away; anything else is a problem."""
+    raw = copy.deepcopy(dies.load_scenario(DIKE).raw)
+    assert dies.Scenario.from_dict(raw).output['figures']['dynamic']['planes'] == 'both'
+    raw['output']['figures']['dynamic']['planes'] = 'towards'
+    assert dies.Scenario.from_dict(raw).output['figures']['dynamic']['planes'] == 'towards'
+    raw['output']['figures']['dynamic']['planes'] = 'sideways'
+    with pytest.raises(dies.ScenarioError) as error:
+        dies.Scenario.from_dict(raw)
+    assert any('output.figures.dynamic.planes' in p for p in error.value.problems)

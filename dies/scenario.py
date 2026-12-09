@@ -394,9 +394,16 @@ def _parse_output(check, raw, kind):
     dynamic = None
     if 'dynamic' in figures:
         raw_dynamic = figures['dynamic'] if figures['dynamic'] is not None else {}
-        section = check.mapping(raw_dynamic, 'output.figures.dynamic', optional=('show_every', 'downscaling'))
+        section = check.mapping(raw_dynamic, 'output.figures.dynamic', optional=('show_every', 'downscaling', 'planes'))
         dynamic = {'show_every': check.integer(section.get('show_every', 4), 'output.figures.dynamic.show_every'),
-                   'downscaling': check.integer(section.get('downscaling', 1), 'output.figures.dynamic.downscaling')}
+                   'downscaling': check.integer(section.get('downscaling', 1), 'output.figures.dynamic.downscaling'),
+                   # Which failure planes the step figures draw (Dec 2026): both conjugates by
+                   # default, or only those dipping towards or away from the crack
+                   'planes': section.get('planes', 'both')}
+        if dynamic['planes'] not in plotting.PLANE_SETS:
+            check.problem('output.figures.dynamic.planes', 'must be one of ' + ', '.join(plotting.PLANE_SETS)
+                          + ', got ' + repr(dynamic['planes']))
+            dynamic['planes'] = 'both'
         if kind == 'static':
             check.problem('output.figures.dynamic', 'only used in a dynamic analysis (analysis.type: dynamic)')
     fmt = output.get('format', 'png')
@@ -693,7 +700,8 @@ class ScenarioResults(object):
             for k in steps:
                 step = self.dynamic[k]
                 yield 'dynamic_step_%03d' % step.metadata['step'], \
-                    plotting.plot_dynamic_step(step, downscaling, color_range)
+                    plotting.plot_dynamic_step(step, downscaling, color_range,
+                                               self.scenario.output['figures']['dynamic'].get('planes', 'both'))
 
     def write(self, folder):
         """

@@ -23,10 +23,15 @@ from Helper_functions import true_min_max
 # Drawing options of each kind of output (names of plotting.STYLE_DEFAULTS, plus options
 # of the app: 'arrow_spacing' (the downscaling of the plane traces), 'same_range' (the
 # colours of the final step in every step), 'unit' and 'share')
-PLANES = ('cmap', 'limits', 'contours', 'info_box', 'arrow_scale', 'arrow_spacing', 'above', 'traces', 'same_range')
+PLANES = ('cmap', 'limits', 'contours', 'info_box', 'arrow_scale', 'arrow_spacing', 'above', 'traces', 'same_range',
+          'planes')
 SHEAR = ('cmap', 'limits', 'center_zero', 'contours', 'contour_labels', 'step', 'same_range')
 FIRST = ('cmap', 'limits', 'info_box', 'unit')
-APP_OPTIONS = ('arrow_spacing', 'same_range', 'unit', 'share', 'step')
+APP_OPTIONS = ('arrow_spacing', 'same_range', 'unit', 'share', 'step', 'planes')
+
+# The sets of failure planes of the σn figure (plotting.PLANE_SETS; Sam, 9 Dec 2026: both by default)
+PLANE_SET_LABELS = OrderedDict([('both', 'both conjugates (green, red)'), ('towards', 'dipping towards the crack'),
+                                ('away', 'dipping away from the crack')])
 
 # Units of the map of the first failure
 FIRST_FAILURE_UNITS = OrderedDict([('MPa', 'driving stress (MPa)'), ('percent', '% of the final load'),
@@ -66,7 +71,8 @@ def _planes(dyn, k, style, options):
     # sigma_n with the traces of the failure planes (plotting.plot_dynamic_step, Sam's figure),
     # by default with the colour range of the final step in every step
     color_range = plotting.dynamic_color_range(dyn) if options.get('same_range', True) else None
-    return plotting.plot_dynamic_step(dyn[k - 1], int(options.get('arrow_spacing') or 1), color_range, **style)
+    return plotting.plot_dynamic_step(dyn[k - 1], int(options.get('arrow_spacing') or 1), color_range,
+                                      options.get('planes') or 'both', **style)
 
 
 def _shear(dyn, k, style, options):
