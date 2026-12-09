@@ -262,15 +262,22 @@ def probe_table(run, points):
 # their own table), and the field of each probe they set
 PROBE_INPUTS = OrderedDict([('x (m)', 'x'), ('y (m)', 'y'), ('On the map', 'show')])
 
+# The columns of the profile table (Sam, 9 Dec 2026: the profiles defined in a table, as the
+# probes) and the fields of a profile they edit: the start (A) and the end (A′) of its line
+PROFILE_INPUTS = OrderedDict([('From x (m)', 'ax'), ('From y (m)', 'ay'), ('To x (m)', 'bx'), ('To y (m)', 'by'),
+                              ('On the map', 'show')])
 
-def apply_table_edits(entries, edits, new_entry):
+
+def apply_table_edits(entries, edits, new_entry, columns=PROBE_INPUTS):
     """
-    The probes after the edits of their table (st.data_editor: a dict with 'edited_rows'
-    {row: {column: value}}, 'added_rows' [{column: value}] and 'deleted_rows' [row]).
-    entries: the probes before, as dicts with 'x', 'y', 'show' and 'id', in the order of
-    the rows; new_entry(values): a new probe from the values given in an added row (the
-    missing ones filled by the caller). An emptied cell keeps the value it had. Returns
-    the new list (edits first, then deletions, then the added rows at the end).
+    The probes (or profiles) after the edits of their table (st.data_editor: a dict with
+    'edited_rows' {row: {column: value}}, 'added_rows' [{column: value}] and
+    'deleted_rows' [row]). entries: the probes before, as dicts with 'x', 'y', 'show' and
+    'id', in the order of the rows; new_entry(values): a new probe from the values given in
+    an added row (the missing ones filled by the caller); columns: the editable columns and
+    the fields they edit (PROBE_INPUTS, or PROFILE_INPUTS for the profiles). An emptied
+    cell keeps the value it had. Returns the new list (edits first, then deletions, then
+    the added rows at the end).
     """
     result = [dict(entry) for entry in entries]
     for row, change in (edits.get('edited_rows') or {}).items():
@@ -278,13 +285,13 @@ def apply_table_edits(entries, edits, new_entry):
         if not 0 <= row < len(result):
             continue
         for column, value in change.items():
-            if column in PROBE_INPUTS and value is not None:
-                result[row][PROBE_INPUTS[column]] = bool(value) if column == 'On the map' else float(value)
+            if column in columns and value is not None:
+                result[row][columns[column]] = bool(value) if column == 'On the map' else float(value)
     deleted = {int(row) for row in (edits.get('deleted_rows') or [])}
     result = [entry for row, entry in enumerate(result) if row not in deleted]
     for added in edits.get('added_rows') or []:
-        values = {PROBE_INPUTS[column]: value for column, value in added.items()
-                  if column in PROBE_INPUTS and value is not None}
+        values = {columns[column]: value for column, value in added.items()
+                  if column in columns and value is not None}
         result.append(new_entry(values))
     return result
 

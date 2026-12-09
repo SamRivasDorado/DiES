@@ -164,11 +164,10 @@ def test_probes_and_profiles_are_added_and_shared():
     tables = [d.value for d in app.data_editor if 'Probe' in d.value.columns]
     assert len(tables) == 4 and all(list(t['Probe']) == ['P1', 'P2'] for t in tables)
     assert list(tables[0].columns[:6]) == ['Probe', 'x (m)', 'y (m)', 'On the map', 'node x (m)', 'node y (m)']
-    # A profile moved in Displacements is moved in Stresses too
-    app.number_input(key='Displacements.profiles%d.ay' % profiles[0]['id']).set_value(-1500.0).run()
-    assert app.session_state['Stresses.profiles%d.ay' % profiles[0]['id']] == -1500.0
-    app.button(key='Stresses.remove_profile%d' % profiles[0]['id']).click().run()
-    assert app.session_state['profiles'] == [] and not app.exception
+    # The profiles are defined in their own table too (Sam, 9 Dec 2026), the same in every view
+    tables = [d.value for d in app.data_editor if 'Profile' in d.value.columns]
+    assert len(tables) == 4 and all(list(t['Profile']) == ['A – A′'] for t in tables)
+    assert list(tables[0].columns) == ['Profile', 'From x (m)', 'From y (m)', 'To x (m)', 'To y (m)', 'On the map']
     # Dynamic model: the table of the last step with the shares of the nodes that fail
     app.button(key='run_dynamic').click().run()
     tables = [d.value for d in app.dataframe if 'Share of the nodes that fail' in d.value.columns]
@@ -246,11 +245,17 @@ def test_review_of_30_november():
     app.button(key='Stresses.add_profile').click().run()
     app.button(key='Stresses.add_profile').click().run()
     first, second = app.session_state['profiles']
-    assert any('Profile A' in m.value for m in app.markdown) and any('Profile B' in m.value for m in app.markdown)
-    # The options of one profile do not change the other one
-    app.checkbox(key='Stresses.profiles%d.minor_grid' % first['id']).check().run()
+    table = [d.value for d in app.data_editor if 'Profile' in d.value.columns][0]
+    assert list(table['Profile']) == ['A – A′', 'B – B′']
+    # One plot with all the profiles, with its own options (9 Dec 2026)
+    app.checkbox(key='Stresses.plot_options.all.minor_grid').check().run()
+    assert app.session_state['profiles_plot']['minor_grid'] and not app.exception
+    # Separate plots: the options of one profile do not change the other one
+    app.toggle(key='Stresses.profiles_separate').set_value(True).run()
+    assert app.session_state['profiles_separate']
+    app.checkbox(key='Stresses.plot_options.profile%d.minor_grid' % first['id']).check().run()
     first, second = app.session_state['profiles']
-    assert first['minor_grid'] and not second['minor_grid']
+    assert first['minor_grid'] and not second['minor_grid'] and not app.exception
     assert app.selectbox(key='Stresses.info_box').value == 'outside'
     # Dynamic model: the evolution chart has no step controls
     app.button(key='run_dynamic').click().run()

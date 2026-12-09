@@ -267,27 +267,11 @@ def render_player(run_state, downscaling=1):
     # A place for the progress bar of the drawing before a movie, always there (empty
     # otherwise), so that the bar does not take the place of the player meanwhile
     status = st.empty()
-    # Play / Pause: the whole page runs again, so that the fragment gets its new timer
-    c1, c2, c3, c4, c5, c6, c7 = st.columns([1, 1, 1.4, 1, 1, 1.2, 1.2])
     playing = st.session_state[_k('playing')]
-    step = st.session_state[_k('step')]
-    c1.button('⏮', key=_k('first'), on_click=_move, args=('first', n), help='First step', width='stretch')
-    c2.button('◀', key=_k('previous'), on_click=_move, args=('previous', n), help='Previous step',
-              width='stretch')
-    if c3.button('⏸ Pause' if playing else '▶ Play', key=_k('play'), type='primary', width='stretch'):
-        st.session_state[_k('playing')] = not playing
-        st.session_state[_k('ticked')] = False
-        if not playing and step >= n:
-            st.session_state[_k('step')] = 1   # Play at the last step: from the start
-        st.rerun()
-    c4.button('▶', key=_k('next'), on_click=_move, args=('next', n), help='Next step', width='stretch')
-    c5.button('⏭', key=_k('last'), on_click=_move, args=('last', n), help='Last step', width='stretch')
-    fps = c6.selectbox('Speed', SPEEDS, index=2, key=_k('fps'), format_func=lambda v: '%g steps/s' % v,
-                       label_visibility='collapsed')
-    loop = c7.checkbox('Loop', key=_k('loop'), help='Start again after the last step')
+    fps = st.session_state.get(_k('fps'), 2)
 
     # The marks of the probes and profiles, from the shared lists (the same in every step;
-    # taken again inside the player, whose buttons run only the player again)
+    # taken again inside the player, whose widgets run only the player again)
     probe_marks, profile_marks = result_view.marks(run) if item.is_map else ([], [])
     if playing:
         # Every frame of the movie (and every profile plot), drawn once before it plays
@@ -300,7 +284,7 @@ def render_player(run_state, downscaling=1):
             # One step on (the first run after Play shows the current step)
             step = st.session_state[_k('step')] + 1
             if step > n:
-                if loop:
+                if st.session_state.get(_k('loop')):
                     step = 1
                 else:
                     st.session_state[_k('playing')] = False
@@ -310,21 +294,53 @@ def render_player(run_state, downscaling=1):
         st.session_state[_k('ticked')] = playing
         probe_marks, profile_marks = result_view.marks(run) if item.is_map else ([], [])
         with st.container(key='player'):
-            k = st.slider('Step', 1, n, key=_k('step'), disabled=playing)
+            # The step controls and the slider in one row (Sam, 9 Dec 2026: less scrolling).
+            # They are inside the player, so a click runs only the player again; Play, Pause
+            # and a new speed run the whole page again, so that the player gets its new timer
+            c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([0.55, 0.55, 1, 0.55, 0.55, 4, 1.2, 0.8],
+                                                        vertical_alignment='center')
+            c1.button('⏮', key=_k('first'), on_click=_move, args=('first', n), help='First step', width='stretch')
+            c2.button('◀', key=_k('previous'), on_click=_move, args=('previous', n), help='Previous step',
+                      width='stretch')
+            if c3.button('⏸ Pause' if playing else '▶ Play', key=_k('play'), type='primary', width='stretch'):
+                st.session_state[_k('playing')] = not playing
+                st.session_state[_k('ticked')] = False
+                if not playing and st.session_state[_k('step')] >= n:
+                    st.session_state[_k('step')] = 1   # Play at the last step: from the start
+                st.rerun()
+            c4.button('▶', key=_k('next'), on_click=_move, args=('next', n), help='Next step', width='stretch')
+            c5.button('⏭', key=_k('last'), on_click=_move, args=('last', n), help='Last step', width='stretch')
+            k = c6.slider('Step', 1, n, key=_k('step'), disabled=playing, label_visibility='collapsed')
+            new_fps = c7.selectbox('Speed', SPEEDS, index=2, key=_k('fps'), format_func=lambda v: '%g steps/s' % v,
+                                   label_visibility='collapsed')
+            c8.checkbox('Loop', key=_k('loop'), help='Start again after the last step')
+            # The player runs with a timer while playing ('timed'). A new speed while playing,
+            # or a pause from a step button (which runs only the player): the whole page runs
+            # again, so that the timer changes
+            retime = (playing and new_fps != fps) or (st.session_state.get(_k('timed')) and not playing)
+            st.session_state[_k('timed')] = playing
+            if retime:
+                st.rerun()
             st.caption(dynamic_views.step_label(dyn, k))
+
+            # The figure (left, staying in view) and the probes and profiles (right, in tabs)
+            middle, probes_tab, profiles_tab = result_view.results_columns(VIEW)
             label, draw = _frame_bytes(run_state, item, style, options, probe_marks, profile_marks, k)
             png = compute.figure_bytes('dynamic', run_state['key'], label, 'png', common.SCREEN_DPI, draw)
-            _, middle, _ = st.columns([1, 3, 1])
             with middle:
                 common.show_png(png)
                 # The PNG on screen can be downloaded at once, and the movie of the output as it
                 # is drawn (with its options, probes and profiles) as an animated GIF
                 if not playing:
                     _downloads(run_state, item, style, options, probe_marks, profile_marks, n, k, png)
-            result_view.probes(VIEW, run, table=lambda points: dynamic_views.probe_table(run, k, points))
-            if item.profile:
-                result_view.profiles(VIEW, run, run_state['key'], _profile_tag(item, k),
-                                     lambda A, B: dynamic_views.profile(run, k, item, A, B))
+            with probes_tab:
+                result_view.probes(VIEW, run, table=lambda points: dynamic_views.probe_table(run, k, points))
+            with profiles_tab:
+                if item.profile:
+                    result_view.profiles(VIEW, run, run_state['key'], _profile_tag(item, k),
+                                         lambda A, B: dynamic_views.profile(run, k, item, A, B))
+                else:
+                    st.caption('This output has no field to profile.')
 
     player()
 
@@ -342,7 +358,9 @@ def _prepare(run_state, item, style, options, probe_marks, profile_marks, n, pla
     """
     run = run_state['results']
     entries = list(result_view._items('profiles')) if item.profile else []
-    plots = json.dumps([[e[name] for name in sorted(e) if name != 'id'] for e in entries], default=str)
+    plots = json.dumps([[[e[name] for name in sorted(e) if name != 'id'] for e in entries],
+                        st.session_state.get('profiles_separate', False), st.session_state.get('profiles_plot')],
+                       default=str)
     done = st.session_state.setdefault(_k('prepared'), set())
     ident = (run_state['key'], _frame_label(item, style, options, probe_marks, profile_marks, 0), plots)
     if ident in done:
@@ -351,9 +369,9 @@ def _prepare(run_state, item, style, options, probe_marks, profile_marks, n, pla
     for k in range(1, n + 1):
         label, draw = _frame_bytes(run_state, item, style, options, probe_marks, profile_marks, k)
         compute.figure_bytes('dynamic', run_state['key'], label, 'png', common.SCREEN_DPI, draw)
-        for i, entry in enumerate(entries):
-            result_view.profile_png(VIEW, run_state['key'], _profile_tag(item, k), entry, i,
-                                    lambda A, B, k=k: dynamic_views.profile(run, k, item, A, B))
+        if entries:
+            result_view.profile_images(VIEW, run_state['key'], _profile_tag(item, k),
+                                       lambda A, B, k=k: dynamic_views.profile(run, k, item, A, B))
         bar.progress(k/n, text='Drawing the steps of the movie: %d of %d' % (k, n))
     bar.empty()
     done.add(ident)

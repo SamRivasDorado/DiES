@@ -20,6 +20,7 @@ State:
 """
 
 import json
+import re
 from collections import OrderedDict
 
 import numpy as np
@@ -142,28 +143,6 @@ def marks(run):
     return probe_marks, profile_marks
 
 
-def _remove(kind, ident):
-    # Callback of the Remove buttons
-    st.session_state[kind] = [entry for entry in _items(kind) if entry['id'] != ident]
-
-
-def _store(kind, ident, field, key):
-    # Callback of a widget: its new value goes to the shared list
-    for entry in _items(kind):
-        if entry['id'] == ident:
-            entry[field] = st.session_state[key]
-
-
-def _bound(widget, label, kind, entry, field, view, **kwargs):
-    """
-    A widget bound to a field of a probe or profile: set from the shared list before it is
-    drawn, and writing back to it when changed. Returns its value.
-    """
-    key = _key(view, '%s%d.%s' % (kind, entry['id'], field))
-    st.session_state[key] = entry[field]
-    return widget(label, key=key, on_change=_store, args=(kind, entry['id'], field, key), **kwargs)
-
-
 def _probe_default(run, count):
     """
     Starting point of a new probe: above the upper tip of the crack, halfway to the top of
@@ -239,7 +218,7 @@ def probes(view, run, table=None):
     table = table or (lambda points: views.probe_table(run, points))
     probes = _items('probes')
     default = _probe_default(run, len(probes))
-    head, button = st.columns([5, 1])
+    head, button = st.columns([3, 1.2])
     head.markdown('**Probes**: the values at the node nearest to each point')
     button.button('Add probe', key=_key(view, 'add_probe'), width='stretch',
                   on_click=lambda: _add_probe(_probe_default(run, len(_items('probes')))))
@@ -271,102 +250,181 @@ def probes(view, run, table=None):
     return [(row['node x (m)'], row['node y (m)'], row['Probe']) for e, row in zip(probes, rows) if e['show']]
 
 
-def _profile_options(view, entry):
+def _apply_profile_edits(key, run):
     """
-    The plot options of one profile (grids, axis labels, sampled points, line width), in a
-    popover of its card (Sam, 30 Nov 2026: the options of each profile with the profile),
-    bound to the profile in the shared list. Returns them.
+    Callback of the profile table (as _apply_probe_edits): its edits go to the shared list
+    of profiles, and the tables of every view are drawn again. A row added with the + of
+    the table starts on the line Add profile would give.
     """
+    def new_entry(values):
+        st.session_state['profiles_next'] = st.session_state.get('profiles_next', 0) + 1
+        entry = dict(_profile_default(run, len(_items('profiles'))), show=True, **values,
+                     id=st.session_state['profiles_next'])
+        entry.update({name: value for name, value in figures.PROFILE_OPTIONS.items() if name not in entry})
+        return entry
+
+    st.session_state['profiles'] = views.apply_table_edits(_items('profiles'), st.session_state[key], new_entry,
+                                                           views.PROFILE_INPUTS)
+    st.session_state['profiles_version'] = st.session_state.get('profiles_version', 0) + 1
+
+
+def _add_profile(run):
+    # Callback of Add profile: a new profile on the next default line, and the tables drawn again
+    _add('profiles', _profile_default(run, len(_items('profiles'))))
+    st.session_state['profiles_version'] = st.session_state.get('profiles_version', 0) + 1
+
+
+def _plot_options(view, name, options):
+    """
+    The plot options (grids, axis labels, sampled points, line width) in a popover, kept in
+    options (a dict in the session state, or one profile of the shared list). name: what
+    they belong to, for the widget keys. Returns them.
+    """
+    def bound(widget, label, field, **kwargs):
+        key = _key(view, 'plot_options.%s.%s' % (name, field))
+        st.session_state[key] = options[field]
+        return widget(label, key=key, on_change=lambda: options.update({field: st.session_state[key]}), **kwargs)
+
     with st.popover('Plot options', width='stretch'):
-        options = {
-            'major_grid': _bound(st.checkbox, 'Major grid', 'profiles', entry, 'major_grid', view),
-            'minor_grid': _bound(st.checkbox, 'Minor grid', 'profiles', entry, 'minor_grid', view),
-            'axis_labels': _bound(st.checkbox, 'Axis labels', 'profiles', entry, 'axis_labels', view,
-                                  help='Without them, the name of each field is written inside its plot'),
-            'markers': _bound(st.checkbox, 'Sampled points', 'profiles', entry, 'markers', view),
-            'line_width': _bound(st.slider, 'Line width', 'profiles', entry, 'line_width', view,
-                                 min_value=0.5, max_value=4.0, step=0.1),
+        return {
+            'major_grid': bound(st.checkbox, 'Major grid', 'major_grid'),
+            'minor_grid': bound(st.checkbox, 'Minor grid', 'minor_grid'),
+            'axis_labels': bound(st.checkbox, 'Axis labels', 'axis_labels',
+                                 help='Without them, the name of each field is written inside its plot'),
+            'markers': bound(st.checkbox, 'Sampled points', 'markers'),
+            'line_width': bound(st.slider, 'Line width', 'line_width', min_value=0.5, max_value=4.0, step=0.1),
         }
+
+
+def _combined_options():
+    # The plot options of the plot with all the profiles (one set, in the session state)
+    options = st.session_state.setdefault('profiles_plot', dict(figures.PROFILE_OPTIONS))
+    for name, value in figures.PROFILE_OPTIONS.items():
+        options.setdefault(name, value)
     return options
 
 
-def profile_png(view, run_key, tag, entry, index, data_for):
+def profile_images(view, run_key, tag, data_for):
     """
-    The plot of one profile (PNG bytes, cached) and its data: data_for(A, B) gives the data
-    along its line; tag: what it shows (e.g. the figure key and the step). (None, None) if
-    A and B are the same point. Used by the cards and to draw a movie beforehand.
+    The plots of the profiles (PNG bytes, cached) and their data, as on screen: one plot
+    with all the profiles (the default), or one per profile with its own options
+    ('Separate plots'). data_for(A, B): the data along A -> B; tag: what they show (e.g.
+    the figure key and the step). Returns ([(name or None, png)], [(name, data)]). Used by
+    the Profiles tab and to draw a movie beforehand.
     """
-    A, B = (entry['ax'], entry['ay']), (entry['bx'], entry['by'])
-    if A == B:
-        return None, None
-    name = figures.profile_name(index)
-    plot_options = {option: entry[option] for option in figures.PROFILE_OPTIONS}
-    data = data_for(A, B)
-    colour = figures.line_colour(index)
-    cache = json.dumps([tag, A, B, name, plot_options], sort_keys=True)
-    png = compute.figure_bytes('profile:' + view, run_key, cache, 'png', common.SCREEN_DPI,
-                               lambda: figures.plot_profile(data, colour, name=name, **plot_options))
-    return png, data
+    entries = [(figures.profile_name(i), i, e) for i, e in enumerate(_items('profiles'))
+               if (e['ax'], e['ay']) != (e['bx'], e['by'])]
+    datasets = [(name, data_for((e['ax'], e['ay']), (e['bx'], e['by']))) for name, i, e in entries]
+    if not entries:
+        return [], []
+    images = []
+    if st.session_state.get('profiles_separate', False):
+        for (name, i, entry), (_, data) in zip(entries, datasets):
+            options = {option: entry[option] for option in figures.PROFILE_OPTIONS}
+            colour = figures.line_colour(i)
+            cache = json.dumps([tag, 'one', name, entry['ax'], entry['ay'], entry['bx'], entry['by'], options],
+                               sort_keys=True)
+            images.append((name, compute.figure_bytes(
+                'profile:' + view, run_key, cache, 'png', common.SCREEN_DPI,
+                lambda data=data, colour=colour, name=name, options=options:
+                figures.plot_profile(data, colour, name=name, **options))))
+    else:
+        options = dict(_combined_options())
+        lines = [(name, figures.line_colour(i)) for name, i, e in entries]
+        cache = json.dumps([tag, 'all', [(n, e['ax'], e['ay'], e['bx'], e['by']) for n, i, e in entries], options],
+                           sort_keys=True)
+        plot = [(name, colour, data) for (name, colour), (_, data) in zip(lines, datasets)]
+        images.append((None, compute.figure_bytes('profile:' + view, run_key, cache, 'png', common.SCREEN_DPI,
+                                                  lambda: figures.plot_profiles(plot, **options))))
+    return images, datasets
+
+
+def _profiles_csv(datasets):
+    # One CSV with every profile: a column with its name, then its distance, x, y and fields
+    frames = []
+    for name, data in datasets:
+        frame = pd.DataFrame(data)
+        frame.insert(0, 'profile', '%s-%s\'' % (name, name))
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True).to_csv(index=False)
 
 
 def profiles(view, run, run_key, tag, data_for):
     """
-    The profiles: Add button and one card per profile, two per row, each with its line,
-    its plot options, its plot and its CSV. Returns the marks for the map. run_key:
-    identifies the cached plots; tag: what the profiles show (part of their cache key and
-    of the CSV names, e.g. the figure key and the step); data_for(A, B): the profile data
-    along A -> B (views.profile or its dynamic version). Named A-A', B-B'... (Sam, 30 Nov 2026).
+    The profiles (Sam, 9 Dec 2026: defined in a table, as the probes, and drawn together):
+    a table with a row per profile, A–A′, B–B′... (the start and end of its line and 'On the
+    map', edited in the table; rows added with Add profile or the + of the table, removed by
+    deleting them in the table), then one plot with all of them in their colours, or one
+    plot per profile ('Separate plots', each with its own plot options), and a CSV of all.
+    run_key: identifies the cached plots; tag: what the profiles show (part of their cache
+    key and of the CSV name, e.g. the figure key and the step); data_for(A, B): the profile
+    data along A -> B (views.profile or its dynamic version). Returns the marks for the map.
     """
     profiles = _items('profiles')
-    head, button = st.columns([5, 1])
-    head.markdown("**Profiles**: the fields of the figure along a line, A → A′, B → B′...")
-    # The line of the new profile is chosen when the button is pressed (from the number of
-    # profiles then), so that two quick clicks do not give two profiles on the same line
-    button.button('Add profile', key=_key(view, 'add_profile'), width='stretch',
-                  on_click=lambda: _add('profiles', _profile_default(run, len(_items('profiles')))))
+    head, button = st.columns([3, 1.2])
+    head.markdown('**Profiles**: the fields of the figure along lines A → A′, B → B′...')
+    button.button('Add profile', key=_key(view, 'add_profile'), width='stretch', on_click=_add_profile, args=(run,),
+                  help='The first one runs along the surface (the top row of nodes), the second one through the '
+                       'centre of the crack, the next ones vertically beside it')
     if not profiles:
         st.caption('No profile yet: add one (the first one runs along the surface, the top row of nodes).')
         return []
-    surface = _profile_default(run, 0)
-    marks = []
-    for start in range(0, len(profiles), 2):
-        columns = st.columns(2)
-        for column, (i, entry) in zip(columns, list(enumerate(profiles))[start:start + 2]):
-            name = figures.profile_name(i)
-            with column.container(border=True):
-                st.markdown(_swatch("Profile %s – %s′" % (name, name), figures.mark_colour(i)),
-                            unsafe_allow_html=True)
-                c1, c2, c3, c4 = st.columns(4)
-                xa = _bound(c1.number_input, name + ' x', 'profiles', entry, 'ax', view, format='%g', step=100.0)
-                ya = _bound(c2.number_input, name + ' y', 'profiles', entry, 'ay', view, format='%g', step=100.0)
-                xb = _bound(c3.number_input, name + '′ x', 'profiles', entry, 'bx', view, format='%g', step=100.0)
-                yb = _bound(c4.number_input, name + '′ y', 'profiles', entry, 'by', view, format='%g', step=100.0)
-                c1, c2, c3, c4 = st.columns(4)
-                show = _bound(c1.checkbox, 'On the map', 'profiles', entry, 'show', view)
+    names = [figures.profile_name(i) for i in range(len(profiles))]
+    frame = pd.DataFrame([OrderedDict([('Profile', '%s – %s′' % (name, name)), ('From x (m)', e['ax']),
+                                       ('From y (m)', e['ay']), ('To x (m)', e['bx']), ('To y (m)', e['by']),
+                                       ('On the map', bool(e.get('show', True)))])
+                          for name, e in zip(names, profiles)])
+    config = {'Profile': st.column_config.TextColumn('Profile', disabled=True, width='small'),
+              'On the map': st.column_config.CheckboxColumn('On the map')}
+    for column in ('From x (m)', 'From y (m)', 'To x (m)', 'To y (m)'):
+        config[column] = st.column_config.NumberColumn(column, format='%g', step=1.0, required=False)
+    key = _key(view, 'profile_table@%d' % st.session_state.get('profiles_version', 0))
+    st.caption('Edit the ends of each line and "On the map" in the table. To remove profiles, select their rows '
+               '(left edge of the table) and delete them.')
+    st.data_editor(frame, key=key, num_rows='dynamic', hide_index=True, column_config=config, width='stretch',
+                   on_change=_apply_profile_edits, args=(key, run))
 
-                def to_surface(ident=entry['id']):
-                    # Back to the surface profile (callback: before the widgets are drawn again)
-                    for e in _items('profiles'):
-                        if e['id'] == ident:
-                            e.update(surface)
+    # One plot with all the profiles, or one per profile
+    c1, c2, c3 = st.columns([1.3, 1, 1])
+    separate = c1.toggle('Separate plots', key=_key(view, 'profiles_separate'),
+                         value=st.session_state.get('profiles_separate', False),
+                         on_change=lambda: st.session_state.update(
+                             {'profiles_separate': st.session_state[_key(view, 'profiles_separate')]}),
+                         help='One plot per profile, each with its own plot options')
+    images, datasets = profile_images(view, run_key, tag, data_for)
+    if not datasets:
+        st.caption('Both ends of every line are the same point.')
+        return []
+    if not separate:
+        with c2:
+            _plot_options(view, 'all', _combined_options())
+    c3.download_button('CSV', _profiles_csv(datasets), file_name='profiles_%s.csv' % tag, mime='text/csv',
+                       key=_key(view, 'profiles_csv'), on_click='ignore', width='stretch')
+    by_name = {figures.profile_name(i): e for i, e in enumerate(profiles)}
+    for name, png in images:
+        if name is not None:
+            # A separate plot: its title in the colour of its line, and its own options
+            title, options = st.columns([2, 1])
+            index = names.index(name)
+            title.markdown(_swatch('%s – %s′' % (name, name), figures.mark_colour(index)), unsafe_allow_html=True)
+            with options:
+                _plot_options(view, 'profile%d' % by_name[name]['id'], by_name[name])
+        common.show_png(png)
+    return [((e['ax'], e['ay']), (e['bx'], e['by']), name) for name, e in zip(names, profiles)
+            if e.get('show', True) and (e['ax'], e['ay']) != (e['bx'], e['by'])]
 
-                c2.button('Surface', key=_key(view, 'surface%d' % entry['id']), on_click=to_surface,
-                          help='Along the top row of nodes, from one side of the grid to the other', width='stretch')
-                with c3:
-                    _profile_options(view, entry)
-                c4.button('Remove', key=_key(view, 'remove_profile%d' % entry['id']), on_click=_remove,
-                          args=('profiles', entry['id']), width='stretch')
-                png, data = profile_png(view, run_key, tag, entry, i, data_for)
-                if png is None:
-                    st.caption('Both ends are the same point.')
-                    continue
-                common.show_png(png)
-                st.download_button('CSV', pd.DataFrame(data).to_csv(index=False),
-                                   file_name='profile_%s_%s.csv' % (name, tag), mime='text/csv',
-                                   key=_key(view, 'profile_csv%d' % entry['id']), on_click='ignore')
-                if show:
-                    marks.append(((xa, ya), (xb, yb), name))
-    return marks
+
+def results_columns(view):
+    """
+    The two columns of a view of results (Sam, 9 Dec 2026: less scrolling): the figure on
+    the left, which stays in view while the page scrolls (CSS in ui/style.py, on the
+    figure_col keys), and the probes and profiles on the right, in two tabs. Returns
+    (left, probes tab, profiles tab).
+    """
+    left, right = st.columns([1.15, 1], gap='medium')
+    figure_col = left.container(key='figure_col_' + re.sub(r'\W', '_', view))
+    probes_tab, profiles_tab = right.tabs(['Probes', 'Profiles'])
+    return figure_col, probes_tab, profiles_tab
 
 
 # ------------------------------------------------------------------------------- view
@@ -401,10 +459,10 @@ def render(view, run_state, form):
     style, step = views.style_for(item, options)
     extra = {'plane_angle': form.get('plane_angle')}
 
-    # The figure, with the marks of the probes and profiles (from the shared lists), then
-    # the probe table and the profiles under it
+    # The figure (left), with the marks of the probes and profiles (from the shared lists),
+    # and the probes and profiles (right, in two tabs)
     probe_marks, profile_marks = marks(run)
-    _, middle, _ = st.columns([1, 3, 1])
+    middle, probes_tab, profiles_tab = results_columns(view)
     with middle:
         res = item.results(run, options)
         # Everything that changes the figure goes into the label of its cache entry
@@ -415,5 +473,7 @@ def render(view, run_state, form):
             return figures.add_overlays(item.draw(res, run, style, step, extra), probe_marks, profile_marks)
 
         common.show_figure(view + ':' + item.key, run_state['key'], label, draw, file_stem=item.key)
-    probes(view, run)
-    profiles(view, run, run_state['key'], item.key, lambda A, B: views.profile(run, item, A, B))
+    with probes_tab:
+        probes(view, run)
+    with profiles_tab:
+        profiles(view, run, run_state['key'], item.key, lambda A, B: views.profile(run, item, A, B))

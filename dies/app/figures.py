@@ -278,3 +278,53 @@ def plot_profile(data, colour=LINE_COLOURS[0], title=None, distance_label='dista
     if title:
         axes[0, 0].set_title(title, fontsize=10, color=colour, fontweight='bold')
     return figure
+
+
+def plot_profiles(profiles, distance_label='distance (m)', **options):
+    """
+    The profiles along several lines in one plot (Sam, 9 Dec 2026: to compare them and to
+    save room): profiles is a list of (name, colour, data), data as for plot_profile; one
+    panel per field, one line per profile (in its colour, labelled A–A′, B–B′... in the
+    legend), against the distance from the start of each line. options: as plot_profile.
+    """
+    style = dict(PROFILE_OPTIONS)
+    unknown = set(options) - set(style)
+    if unknown:
+        raise ValueError('unknown profile option(s): ' + ', '.join(sorted(unknown)))
+    style.update(options)
+    fields = []
+    for _, _, data in profiles:
+        fields += [label for label in data if label not in (distance_label, 'x (m)', 'y (m)') and label not in fields]
+    figure, axes = plt.subplots(max(len(fields), 1), 1, figsize=(5.4, 2.0*max(len(fields), 1) + 1.0), sharex=True,
+                                squeeze=False, tight_layout=True)
+    for ax, label in zip(axes[:, 0], fields):
+        drawn = False
+        for name, colour, data in profiles:
+            if label not in data:
+                continue
+            values = np.asarray(data[label], dtype=float)
+            ax.plot(data[distance_label], values, c=colour, lw=style['line_width'],
+                    marker='o' if style['markers'] else None, markersize=2.5, label='%s–%s′' % (name, name))
+            drawn = drawn or bool(np.isfinite(values).any())
+        if not drawn:
+            ax.set_yticks([])
+            ax.text(0.5, 0.5, 'No values along these lines', transform=ax.transAxes, ha='center', va='center',
+                    fontsize=9, color='0.4')
+        if style['minor_grid']:
+            ax.minorticks_on()
+            ax.grid(which='minor', alpha=0.15, lw=0.5)
+        if style['major_grid']:
+            ax.grid(which='major', alpha=0.35)
+        ax.tick_params(labelsize=8)
+        if style['axis_labels']:
+            ax.set_ylabel(math_label(label), fontsize=9)
+        else:
+            ax.text(0.01, 0.97, math_label(label), transform=ax.transAxes, ha='left', va='top', fontsize=8,
+                    bbox=dict(fc='white', ec='none', alpha=0.8, pad=1))
+    if style['axis_labels']:
+        axes[-1, 0].set_xlabel('Distance from the start of each line (m)', fontsize=9)
+    if len(profiles) > 1:
+        # The legend under the plot, so that it hides no curve
+        axes[-1, 0].legend(loc='upper center', bbox_to_anchor=(0.5, -0.32 if style['axis_labels'] else -0.15),
+                           ncol=min(len(profiles), 6), fontsize=8, frameon=False)
+    return figure

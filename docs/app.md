@@ -52,16 +52,21 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
       the map by default, so that it hides nothing; inside it, as the scripts draw it; or none),
       arrow length and **arrow density**, one arrow every n nodes; those a figure does not take
       are disabled);
-    - the figure, with its PNG, PDF and SVG downloads;
-    - the **probes**, in one table with a row per probe (none at first): x, y and *On the map* are
+    - two columns (Sam, 9 Dec 2026: less scrolling up and down): on the left the figure, with
+      its PNG, PDF and SVG downloads, which stays in view while the page scrolls; on the right two
+      tabs, **Probes** and **Profiles**;
+    - **Probes**: one table with a row per probe (none at first): x, y and *On the map* are
       edited in the table, and the node used and its displacements, stresses, principal stresses
       and orientation of σ1, σn and τ, r/r_c and failure state follow; rows are added with *Add
       probe* (or the + of the table) and removed by selecting them and deleting them in the table;
-    - the **profiles**, added with *Add profile* (none at first; the first one runs along the top
-      row of nodes, the surface profile; the second one through the centre of the crack), named
-      A–A′, B–B′…, two per row: the ends of the line, the plot of the fields of the figure along
-      it (the |u| figures give one curve, |u|), its CSV, a button back to the surface profile and
-      its own **plot options** (major and minor grids, axis labels, sampled points, line width).
+    - **Profiles**: one table with a row per profile, A–A′, B–B′… (none at first; *Add profile*
+      puts the first one along the top row of nodes, the surface profile, the second one through
+      the centre of the crack, the next ones vertically beside it): the ends of each line and *On
+      the map* are edited in the table, rows are added with *Add profile* or the + of the table and
+      removed by deleting them in the table. Under it, **one plot with all the profiles**, each in
+      its colour (legend under the plot), with its plot options (major and minor grids, axis
+      labels, sampled points, line width), or, with *Separate plots*, one plot per profile, each
+      with its own options; and one CSV with every profile. The |u| figures give one curve, |u|.
       Field labels in the plots have their subscripts (σ<sub>xx</sub>, u<sub>x</sub>…). A point
       of a profile between nodes takes the mean of its nodes with a value, so the fields defined
       only at some nodes (the failure fields) have no false gaps along the edges of their region;
@@ -84,9 +89,10 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
     the final step, on by default), manual limits, contours, text box, the red mesh over the
     nodes above failure, the traces of the planes, their length and their density (by default
     that of the scenario file, `output.figures.dynamic.downscaling`).
-  - **Step controls**: first, previous, Play/Pause, next and last, the speed (0.5–6 steps per
-    second), Loop, and a slider. The evolution chart, one figure of the whole run, has no step
-    controls, probes or profiles. Before the movie plays, the figures of all its steps are drawn
+  - **Step controls**, in one row: first, previous, Play/Pause, next and last, the slider, the
+    speed (0.5–6 steps per second) and Loop. Under them, the figure of the step on the left and
+    the probes and profiles on the right, in two tabs, as in the Single model. The evolution
+    chart, one figure of the whole run, has no step controls, probes or profiles. Before the movie plays, the figures of all its steps are drawn
     once, with a progress bar, and cached; then it plays at its speed (only the player runs
     again, as a Streamlit fragment). The figures are embedded in the page and the player does
     not fade while it runs again, so the frames follow each other without flashing.

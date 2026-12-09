@@ -420,3 +420,24 @@ def test_dynamic_views_probes_and_profiles():
                                     {'cmap': 'magma', 'above': True, 'arrow_spacing': 3, 'same_range': True})
     assert style == {'cmap': 'magma'}
     assert dynamic_views.step_label(dyn, 16).startswith('Step 16 of 32 · 50 %')
+
+
+def test_profile_table_edits_and_combined_plot(dike_run):
+    import matplotlib.pyplot as plt
+    from dies.app import views, figures
+    """The profiles defined in a table (9 Dec 2026): the edits go to their fields; several
+    profiles in one plot, one line each, with a legend."""
+    entries = [{'ax': -4950.0, 'ay': -100.0, 'bx': 4950.0, 'by': -100.0, 'show': True, 'id': 1}]
+    edits = {'edited_rows': {0: {'From y (m)': -500.0, 'On the map': False}},
+             'added_rows': [{'To x (m)': 100.0}], 'deleted_rows': []}
+    new = views.apply_table_edits(entries, edits, lambda values: dict({'ax': 0.0, 'ay': 0.0, 'bx': 0.0, 'by': -1000.0,
+                                                                       'show': True, 'id': 2}, **values),
+                                  views.PROFILE_INPUTS)
+    assert new[0]['ay'] == -500.0 and new[0]['show'] is False and new[1]['bx'] == 100.0
+    item = views.figure('Stresses', 'sxx')
+    data = [(name, figures.line_colour(i), views.profile(dike_run, item, (-4000, y), (4000, y), n=30))
+            for i, (name, y) in enumerate([('A', -100), ('B', -3000)])]
+    fig = figures.plot_profiles(data, minor_grid=True)
+    ax = fig.axes[0]
+    assert len(ax.get_lines()) == 2 and [t.get_text() for t in ax.get_legend().get_texts()] == ['A–A′', 'B–B′']
+    plt.close(fig)
