@@ -100,6 +100,9 @@ def drawing_options(view, item, cell):
                                help='One arrow every n nodes of the grid. Default: the coarser grid of the '
                                     'scenario figures (2.5 times the cell along x, 3 times along y)')
         options['arrow_spacing'] = (spacing or None) if takes('arrow_spacing') else None
+    # The lines of the profiles on the map: off by default (Sam, 9 Dec 2026)
+    options['profile_lines'] = st.checkbox('Profile lines on the map', key=k('profile_lines'), value=False,
+                                           help='The lines A–A′, B–B′... of the Profiles tab')
     return options
 
 
@@ -126,12 +129,13 @@ def _add(kind, values):
     _items(kind).append(entry)
 
 
-def marks(run):
+def marks(run, lines=True):
     """
     The marks of the probes and profiles for the maps, from the shared lists (without
     drawing any widget), so that a figure can be drawn before its probe table and profiles:
     the probes at the node nearest to each point, P1, P2...; the profiles A-A', B-B'...
-    Only those with 'On the map' ticked. Returns (probe marks, profile marks).
+    Only those with 'On the map' ticked; lines=False: no profile lines (the drawing option
+    'Profile lines' of the views, off by default). Returns (probe marks, profile marks).
     """
     probe_marks = []
     for i, entry in enumerate(_items('probes')):
@@ -140,7 +144,7 @@ def marks(run):
             probe_marks.append((node['x'], node['y'], 'P%d' % (i + 1)))
     profile_marks = [((e['ax'], e['ay']), (e['bx'], e['by']), figures.profile_name(i))
                      for i, e in enumerate(_items('profiles'))
-                     if e.get('show', True) and (e['ax'], e['ay']) != (e['bx'], e['by'])]
+                     if lines and e.get('show', True) and (e['ax'], e['ay']) != (e['bx'], e['by'])]
     return probe_marks, profile_marks
 
 
@@ -219,12 +223,13 @@ def probes(view, run, table=None):
     table = table or (lambda points: views.probe_table(run, points))
     probes = _items('probes')
     default = _probe_default(run, len(probes))
-    head, button = st.columns([3, 1.2])
-    head.markdown('**Probes**: the values at the node nearest to each point')
-    button.button('Add probe', key=_key(view, 'add_probe'), width='stretch',
-                  on_click=lambda: _add_probe(_probe_default(run, len(_items('probes')))))
+    common.section_header(
+        'Probes', 'The values of every field at the node nearest to each point (the node used is shown in the '
+        'table). Edit x, y and "On the map" in the table; the other columns follow. Add probes with Add probe or '
+        'the + of the table; to remove probes, select their rows (left edge of the table) and delete them. The '
+        'probes are the same in every view.', 'Add probe', _key(view, 'add_probe'),
+        lambda: _add_probe(_probe_default(run, len(_items('probes')))))
     if not probes:
-        st.caption('No probe yet: add one to read the values of every field at a point.')
         return []
     labels = ['P%d' % (i + 1) for i in range(len(probes))]
     rows = table([(e['x'], e['y'], label) for e, label in zip(probes, labels)])
@@ -242,10 +247,6 @@ def probes(view, run, table=None):
     config['y (m)'] = st.column_config.NumberColumn('y (m)', format='%g', step=1.0, required=False)
     config['On the map'] = st.column_config.CheckboxColumn('On the map')
     key = _key(view, 'probe_table@%d' % st.session_state.get('probes_version', 0))
-    # The hint goes above the table: the toolbar of the table, shown above it on hover, then
-    # covers the hint instead of the Add probe button
-    st.caption('Edit x, y and "On the map" in the table; the node used and its values follow. To remove probes, '
-               'select their rows (left edge of the table) and delete them.')
     st.data_editor(frame, key=key, num_rows='dynamic', hide_index=True, column_config=config, width='stretch',
                    on_change=_apply_probe_edits, args=(key, default))
     return [(row['node x (m)'], row['node y (m)'], row['Probe']) for e, row in zip(probes, rows) if e['show']]
@@ -305,13 +306,14 @@ def profile_lines(view, run):
     shared by the whole app and drawn on every map; the Profiles tab plots their parameters.
     """
     lines = _items('profiles')
-    head, button = st.columns([3, 1.2])
-    head.markdown('**Lines**: A → A′, B → B′...')
-    button.button('Add line', key=_key(view, 'add_profile'), width='stretch', on_click=_add_profile, args=(run,),
-                  help='The first one runs along the surface (the top row of nodes), the second one through the '
-                       'centre of the crack, the next ones vertically beside it')
+    common.section_header(
+        'Lines', 'The lines of the profiles, A → A′, B → B′... Edit the ends of each line and "On the map" in the '
+        'table. Add lines with Add line (the first one runs along the surface, the top row of nodes; the second '
+        'one through the centre of the crack; the next ones vertically beside it) or the + of the table; to '
+        'remove lines, select their rows (left edge of the table) and delete them. The lines are the same in the '
+        'whole app; on the maps of the views they are drawn when "Profile lines" is ticked in their drawing '
+        'options.', 'Add line', _key(view, 'add_profile'), _add_profile, args=(run,), widths=(1.2, 1.6, 3.6))
     if not lines:
-        st.caption('No line yet: add one (the first one runs along the surface, the top row of nodes).')
         return
     names = [figures.profile_name(i) for i in range(len(lines))]
     frame = pd.DataFrame([OrderedDict([('Line', '%s – %s′' % (name, name)), ('From x (m)', e['ax']),
@@ -323,8 +325,6 @@ def profile_lines(view, run):
     for column in ('From x (m)', 'From y (m)', 'To x (m)', 'To y (m)'):
         config[column] = st.column_config.NumberColumn(column, format='%g', step=1.0, required=False)
     key = _key(view, 'profile_table@%d' % st.session_state.get('profiles_version', 0))
-    st.caption('Edit the ends of each line and "On the map" in the table. To remove lines, select their rows '
-               '(left edge of the table) and delete them.')
     st.data_editor(frame, key=key, num_rows='dynamic', hide_index=True, column_config=config, width='stretch',
                    on_change=_apply_profile_edits, args=(key, run))
 
@@ -360,7 +360,7 @@ def render(view, run_state, form):
         options = drawing_options(view, item, cell)
     style, step = views.style_for(item, options)
     extra = {'plane_angle': form.get('plane_angle')}
-    probe_marks, profile_marks = marks(run)
+    probe_marks, profile_marks = marks(run, options.get('profile_lines', False))
     with middle:
         res = item.results(run, options)
         # Everything that changes the figure goes into the label of its cache entry

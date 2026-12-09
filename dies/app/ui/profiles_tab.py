@@ -77,8 +77,6 @@ def render(context, run_state, run_key, fields, values_for, background, tag, ste
     lines = result_view._items('profiles')
     available = profiles.available_curves(lines, fields)
     st.divider()
-    head, button = st.columns([3, 1.2])
-    head.markdown('**Plots**: each with its own curves (a line and a parameter each) and its own axes')
     # A new plot starts with one curve: the next line (plot 1 line A, plot 2 line B...) and
     # uy in the single model (the surface profile of Sam's grabens), else the first field
     field = 'uy (m)' if 'uy (m)' in fields else next(iter(fields))
@@ -87,15 +85,16 @@ def render(context, run_state, run_key, fields, values_for, background, tag, ste
     if available:
         line = drawable[len(_plots(context)) % len(drawable)]
         default = [profiles.curve_key(line['id'], field)]
-    button.button('Add plot', key=_k(context, 'add_plot'), width='stretch', on_click=_add_plot,
-                  args=(context, default), disabled=not available,
-                  help='A plot with one curve (the next line); then choose its curves')
-    if not available:
-        st.caption('Add a line first (above): the plots show the parameters along the lines.')
-        return
+    common.section_header(
+        'Plots', 'Each plot has its own curves, each a line and a parameter (e.g. A–A′ · uy and B–B′ · uy in one '
+        'plot, A–A′ · σn in another), and its own axes: automatic (one magnitude, one axis; two, two axes; more, '
+        'one panel per curve), one axis, two axes (choose the curves of the right one; also for one magnitude '
+        'whose curves have very different values), one panel per curve, or normalized (each curve divided by its '
+        'largest |value|). A new plot starts with one curve on the next line.', 'Add plot',
+        _k(context, 'add_plot'), _add_plot, args=(context, default), disabled=not available,
+        button_help=None if available else 'Add a line first')
     plots = _plots(context)
-    if not plots:
-        st.caption('No plot yet: add one.')
+    if not available or not plots:
         return
     labels = {key: profiles.curve_label(lines, key) for key in available}
     for start in range(0, len(plots), 2):

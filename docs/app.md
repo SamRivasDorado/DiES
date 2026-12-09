@@ -51,9 +51,10 @@ Extra arguments go to Streamlit, e.g. `dies-app --server.port 8502`.
       height, the selector of its figures and its **drawing options**, always visible (colour
       map, colours centred on 0, manual colour limits, contours and their labels, manual contour
       step, the text box (above the map by default, so that it hides nothing; inside it, as the
-      scripts draw it; or none), arrow length and **arrow density**, one arrow every n nodes;
-      those a figure does not take are disabled);
-    - under them, across the page, the **probes**: one table with a row per probe (none at
+      scripts draw it; or none), arrow length and **arrow density**, one arrow every n nodes, and
+      **Profile lines on the map** (off by default); those a figure does not take are disabled);
+    - under them, across the page, the **probes** (their explanation in the (?) next to the
+      title, and *Add probe* next to it, as for the lines and plots of the Profiles tab): one table with a row per probe (none at
       first): x, y and *On the map* are edited in the table, and the node used and its
       displacements, stresses, principal stresses and orientation of σ1, σn and τ, r/r_c and
       failure state follow; rows are added with *Add probe* (or the + of the table) and removed

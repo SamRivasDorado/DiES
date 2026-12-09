@@ -54,9 +54,29 @@ def show_figure(name, key, label, draw, file_stem=None):
     """
     show_png(compute.figure_bytes(name, key, label, 'png', SCREEN_DPI, draw))
     stem = _file_name(file_stem or name)
+    gap()
     columns = st.columns(len(FIGURE_FORMATS) + 3)
     for column, (fmt, mime) in zip(columns, FIGURE_FORMATS.items()):
         dpi = DOWNLOAD_DPI if fmt == 'png' else SCREEN_DPI
         column.download_button(fmt.upper(), compute.figure_bytes(name, key, label, fmt, dpi, draw),
                                file_name=stem + '.' + fmt, mime=mime, key='download_' + name + '_' + fmt,
                                on_click='ignore')
+
+
+def gap(rem=0.6):
+    """A little vertical space (e.g. between a figure and its download buttons; Sam, 9 Dec 2026)."""
+    st.markdown('<div style="height:%grem"></div>' % rem, unsafe_allow_html=True)
+
+
+def section_header(title, help, button, key, on_click, args=(), disabled=False, button_help=None,
+                   widths=(0.85, 1.25, 6)):
+    """
+    The head of a section of a view (probes, lines, plots), the same everywhere (Sam, 9 Dec
+    2026): its title, with a (?) that explains it (instead of explanatory text on the page),
+    and its Add button next to it, on the left. widths: of the title, the button and the rest
+    (relative; wider for a narrow column).
+    """
+    left, right, _ = st.columns(list(widths), vertical_alignment='center', gap='small')
+    left.markdown('**%s**' % title, help=help)
+    right.button(button, key=key, on_click=on_click, args=args, disabled=disabled, help=button_help,
+                 width='stretch')

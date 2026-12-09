@@ -222,6 +222,9 @@ def drawing_options(item, cell, downscaling):
                                format_func=lambda n: _spacing_label(n, cell, downscaling),
                                help='One trace every n nodes of the grid')
         options['arrow_spacing'] = spacing or downscaling
+    # The lines of the profiles on the map: off by default (Sam, 9 Dec 2026)
+    options['profile_lines'] = st.checkbox('Profile lines on the map', key=_k('profile_lines'), value=False,
+                                           disabled=not item.is_map, help='The lines A–A′, B–B′... of the Profiles tab')
     return options
 
 
@@ -289,7 +292,7 @@ def render_player(run_state, downscaling=1):
     if playing and last and last[0] == run_state['key']:
         # Every frame of the movie, as the player drew its last one, drawn once before it plays
         item = dynamic_views.output(last[1])
-        probe_marks, profile_marks = result_view.marks(run) if item.is_map else ([], [])
+        probe_marks, profile_marks = result_view.marks(run, last[3].get('profile_lines')) if item.is_map else ([], [])
         _prepare(run_state, item, last[2], last[3], probe_marks, profile_marks, n, status)
 
     @st.fragment(run_every=1.0/fps if playing else None)
@@ -325,12 +328,14 @@ def render_player(run_state, downscaling=1):
             style = dynamic_views.style_for(item, options)
             # What the player draws, kept for the drawing before a movie
             st.session_state[_k('drawn')] = (run_state['key'], item.key, style, options)
-            probe_marks, profile_marks = result_view.marks(run) if item.is_map else ([], [])
+            probe_marks, profile_marks = (result_view.marks(run, options.get('profile_lines')) if item.is_map
+                                          else ([], []))
             label, draw = _frame_bytes(run_state, item, style, options, probe_marks, profile_marks, k)
             png = compute.figure_bytes('dynamic', run_state['key'], label, 'png', common.SCREEN_DPI, draw)
             with middle:
                 common.show_png(png)
                 if not item.stepwise:
+                    common.gap()
                     st.download_button('PNG', png, file_name='%s.png' % item.key, mime='image/png',
                                        key=_k('download_whole'), on_click='ignore')
                 elif not playing:
@@ -401,6 +406,7 @@ def _downloads(run_state, item, style, options, probe_marks, profile_marks, n, k
     an animated GIF (made when asked, at the speed of the player, and kept for the same
     figures and speed).
     """
+    common.gap()
     c1, c2, c3 = st.columns([1, 1, 1.4])
     c1.download_button('PNG of this step', png, file_name='%s_step_%d.png' % (item.key, k), mime='image/png',
                        key=_k('download'), on_click='ignore', width='stretch')
