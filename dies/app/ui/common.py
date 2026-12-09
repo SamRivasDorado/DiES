@@ -80,3 +80,29 @@ def section_header(title, help, button, key, on_click, args=(), disabled=False, 
     left.markdown('**%s**' % title, help=help)
     right.button(button, key=key, on_click=on_click, args=args, disabled=disabled, help=button_help,
                  width='stretch')
+
+
+def group(title):
+    """
+    The title of a group of options in the panel beside a figure (Sam, 9 Dec 2026: a
+    consistent panel): small capitals over a thin line (CSS class dies-group, ui/style.py).
+    """
+    st.markdown('<div class="dies-group">%s</div>' % title, unsafe_allow_html=True)
+
+
+def limits_inputs(key, unit, takes):
+    """
+    The colour limits of a map: min and max side by side, empty for the automatic range
+    (no separate 'manual' checkbox). Returns (vmin, vmax) or None. key(name): widget key.
+    """
+    low, high = st.columns(2)
+    vmin = low.number_input('min' + unit, key=key('vmin'), value=None, format='%g', placeholder='auto',
+                            disabled=not takes)
+    vmax = high.number_input('max' + unit, key=key('vmax'), value=None, format='%g', placeholder='auto',
+                             disabled=not takes, help='Both empty: the automatic colour range')
+    if not takes or (vmin is None and vmax is None):
+        return None
+    if vmin is None or vmax is None or not vmin < vmax:
+        st.caption('Give both, min < max, or neither.')
+        return None
+    return (vmin, vmax)

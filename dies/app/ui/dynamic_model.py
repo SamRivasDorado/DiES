@@ -170,60 +170,63 @@ def _spacing_label(spacing, cell, default):
 
 def drawing_options(item, cell, downscaling):
     """
-    The drawing options of an output of the player, beside its figure, in two columns (as
-    those of the Single model; the widgets the output does not take are disabled).
-    Returns a dict with the options of plotting.STYLE_DEFAULTS and those of the app
-    (dynamic_views.APP_OPTIONS). cell: the smallest spacing of the nodes (m); downscaling:
-    the trace spacing of the scenario.
+    The drawing options of an output of the player, beside its figure, in groups as those
+    of the Single model (Sam, 9 Dec 2026: a consistent panel; the widgets the output does
+    not take are disabled): colours, contours, failure planes, values and the map. Returns
+    a dict with the options of plotting.STYLE_DEFAULTS and those of the app
+    (dynamic_views.APP_OPTIONS, 'profile_lines'). cell: the smallest spacing of the nodes
+    (m); downscaling: the trace spacing of the scenario.
     """
     takes = lambda name: name in item.options
     unit = (' (' + item.unit + ')') if item.unit else ''
     options = {}
-    st.markdown('**Drawing options**')
+
+    common.group('Colours')
     c1, c2 = st.columns(2)
-    with c1:
-        options['cmap'] = st.selectbox('Colour map', views.COLOUR_MAPS, key=_k('cmap'), disabled=not takes('cmap'),
-                                       format_func=lambda name: name or 'figure default') or None
-        options['same_range'] = st.checkbox('Same colours in every step', key=_k('same_range'), value=True,
-                                            disabled=not takes('same_range'),
-                                            help='The colour range of the final step in every step, so that '
-                                                 'the colours of the movie can be compared')
-        options['center_zero'] = st.checkbox('Colours centred on 0', key=_k('center_zero'),
-                                             disabled=not takes('center_zero'))
-        manual = st.checkbox('Manual colour limits', key=_k('manual_limits'), disabled=not takes('limits'))
-        low, high = st.columns(2)
-        vmin = low.number_input('min' + unit, key=_k('vmin'), value=None, format='%g', disabled=not manual)
-        vmax = high.number_input('max' + unit, key=_k('vmax'), value=None, format='%g', disabled=not manual)
-        options['limits'] = None
-        if takes('limits') and manual:
-            if vmin is None or vmax is None or not vmin < vmax:
-                st.caption('Give min < max to use them.')
-            else:
-                options['limits'] = (vmin, vmax)
-        options['unit'] = st.selectbox('First failure as', list(dynamic_views.FIRST_FAILURE_UNITS),
-                                       key=_k('unit'), disabled=not takes('unit'),
-                                       format_func=dynamic_views.FIRST_FAILURE_UNITS.get)
-        options['info_box'] = st.selectbox('Text box', views.INFO_BOX_PLACES, key=_k('info_box'),
-                                           format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'))
-    with c2:
-        options['contours'] = st.checkbox('Contours', key=_k('contours'), value=True,
-                                          disabled=not takes('contours'), help='In the σn map: the line σn = 0')
-        options['contour_labels'] = st.checkbox('Contour labels', key=_k('contour_labels'), value=True,
-                                                disabled=not (takes('contour_labels') and options['contours']))
-        options['above'] = st.checkbox('Mark nodes above failure', key=_k('above'), value=True,
-                                       disabled=not takes('above'), help='Red mesh over the nodes that fail')
-        options['share'] = st.checkbox('As % of all the nodes', key=_k('share'), disabled=not takes('share'))
-        options['traces'] = st.checkbox('Traces of the failure planes', key=_k('traces'), value=True,
-                                        disabled=not takes('traces'))
-        options['arrow_scale'] = st.slider('Trace length', 0.25, 4.0, 1.0, 0.25, key=_k('arrow_scale'),
-                                           disabled=not (takes('arrow_scale') and options['traces']))
-        spacing = st.selectbox('Trace density', views.ARROW_SPACINGS, key=_k('arrow_spacing'),
-                               disabled=not (takes('arrow_spacing') and options['traces']),
-                               format_func=lambda n: _spacing_label(n, cell, downscaling),
-                               help='One trace every n nodes of the grid')
-        options['arrow_spacing'] = spacing or downscaling
-    # The lines of the profiles on the map: off by default (Sam, 9 Dec 2026)
-    options['profile_lines'] = st.checkbox('Profile lines on the map', key=_k('profile_lines'), value=False,
+    options['cmap'] = c1.selectbox('Colour map', views.COLOUR_MAPS, key=_k('cmap'), disabled=not takes('cmap'),
+                                   format_func=lambda name: name or 'figure default') or None
+    options['info_box'] = c2.selectbox('Text box', views.INFO_BOX_PLACES, key=_k('info_box'),
+                                       format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'))
+    options['limits'] = common.limits_inputs(_k, unit, takes('limits'))
+    c1, c2 = st.columns(2)
+    options['same_range'] = c1.checkbox('Same in every step', key=_k('same_range'), value=True,
+                                        disabled=not takes('same_range'),
+                                        help='The colour range of the final step in every step, so that the colours '
+                                             'of the movie can be compared')
+    options['center_zero'] = c2.checkbox('Centred on 0', key=_k('center_zero'), disabled=not takes('center_zero'))
+
+    common.group('Contours')
+    c1, c2 = st.columns(2)
+    options['contours'] = c1.checkbox('Contours', key=_k('contours'), value=True, disabled=not takes('contours'),
+                                      help='In the σn map: the line σn = 0')
+    options['contour_labels'] = c2.checkbox('Labels', key=_k('contour_labels'), value=True,
+                                            disabled=not (takes('contour_labels') and options['contours']))
+
+    common.group('Failure planes')
+    c1, c2 = st.columns(2)
+    options['traces'] = c1.checkbox('Traces', key=_k('traces'), value=True, disabled=not takes('traces'),
+                                    help='The traces of the failure planes')
+    options['above'] = c2.checkbox('Nodes above failure', key=_k('above'), value=True, disabled=not takes('above'),
+                                   help='Red mesh over the nodes that fail')
+    c1, c2 = st.columns(2, vertical_alignment='bottom')
+    spacing = c1.selectbox('Density', views.ARROW_SPACINGS, key=_k('arrow_spacing'),
+                           disabled=not (takes('arrow_spacing') and options['traces']),
+                           format_func=lambda n: _spacing_label(n, cell, downscaling),
+                           help='One trace every n nodes of the grid')
+    options['arrow_spacing'] = spacing or downscaling
+    options['arrow_scale'] = c2.slider('Length', 0.25, 4.0, 1.0, 0.25, key=_k('arrow_scale'),
+                                       disabled=not (takes('arrow_scale') and options['traces']),
+                                       help='Length of the traces, relative to the default')
+
+    common.group('Values')
+    c1, _ = st.columns(2)
+    options['unit'] = c1.selectbox('First failure as', list(dynamic_views.FIRST_FAILURE_UNITS), key=_k('unit'),
+                                   disabled=not takes('unit'), format_func=dynamic_views.FIRST_FAILURE_UNITS.get)
+    options['share'] = st.checkbox('Evolution as % of all the nodes', key=_k('share'), disabled=not takes('share'))
+
+    common.group('On the map')
+    # The lines of the profiles: off by default (Sam, 9 Dec 2026)
+    options['profile_lines'] = st.checkbox('Profile lines', key=_k('profile_lines'), value=False,
                                            disabled=not item.is_map, help='The lines A–A′, B–B′... of the Profiles tab')
     return options
 

@@ -67,6 +67,18 @@ CSS = """
     font-weight: revert;
 }
 
+/* The titles of the groups of options beside a figure (common.group): small capitals over a
+   thin line, the same in every view (Sam, 9 Dec 2026) */
+.dies-group {
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.65;
+    border-top: 1px solid rgba(128, 128, 128, 0.3);
+    padding-top: 0.45rem;
+    margin-top: 0.35rem;
+}
+
 /* The player of the dynamic model does not fade while it runs again (Streamlit dims the
    elements of a part of the page that is being updated: at every frame of a movie that
    looked like a flash; 30 Nov 2026) */

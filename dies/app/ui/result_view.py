@@ -47,61 +47,58 @@ def _spacing_label(spacing, cell):
 
 def drawing_options(view, item, cell):
     """
-    The drawing options of a view, always visible beside the figure (Sam, 9 Dec 2026: in
-    the column at the right of the map, instead of an expander above it), in two columns;
-    those the figure does not take are disabled (so they keep their values when the figure
-    changes). Returns a dict with the options of plotting.STYLE_DEFAULTS, 'step' and
-    'arrow_spacing' (None where automatic or not set). cell: the smallest spacing of the
-    grid nodes, in m (for the labels of the arrow spacing).
+    The drawing options of a view, always visible beside the figure, in groups (Sam, 9 Dec
+    2026: a consistent panel; each row holds widgets of one kind, so they line up):
+    colours (colour map and text box; min and max, empty for the automatic range; colours
+    centred on 0), contours (contours and labels; the step, empty for automatic), arrows
+    (density and length) and the map (profile lines). Those the figure does not take are
+    disabled (so they keep their values when the figure changes). Returns a dict with the
+    options of plotting.STYLE_DEFAULTS, 'step', 'arrow_spacing' (None where automatic or
+    not set) and 'profile_lines'. cell: the smallest spacing of the grid nodes, in m (for
+    the labels of the arrow spacing).
     """
     k = lambda name: _key(view, name)
     takes = lambda name: name in item.options
     unit = (' (' + item.unit + ')') if item.unit else ''
     options = {}
-    st.markdown('**Drawing options**')
+
+    common.group('Colours')
     c1, c2 = st.columns(2)
-    with c1:
-        options['cmap'] = st.selectbox('Colour map', views.COLOUR_MAPS, key=k('cmap'), disabled=not takes('cmap'),
-                                       format_func=lambda name: name or 'figure default') or None
-        options['center_zero'] = st.checkbox('Colours centred on 0', key=k('center_zero'),
-                                             disabled=not takes('center_zero'),
-                                             help='Symmetric colours around 0: with a diverging map (RdBu_r, '
-                                                  'coolwarm, seismic), tension and compression get opposite '
-                                                  'colours and 0 is white')
-        manual = st.checkbox('Manual colour limits', key=k('manual_limits'), disabled=not takes('limits'))
-        low, high = st.columns(2)
-        vmin = low.number_input('min' + unit, key=k('vmin'), value=None, format='%g', disabled=not manual)
-        vmax = high.number_input('max' + unit, key=k('vmax'), value=None, format='%g', disabled=not manual)
-        options['limits'] = None
-        if takes('limits') and manual:
-            if vmin is None or vmax is None or not vmin < vmax:
-                st.caption('Give min < max to use them.')
-            else:
-                options['limits'] = (vmin, vmax)
-        options['info_box'] = st.selectbox('Text box', views.INFO_BOX_PLACES, key=k('info_box'),
-                                           format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'),
-                                           help='The box with the driving stresses (and the material)')
-    with c2:
-        options['contours'] = st.checkbox('Contours', key=k('contours'), value=True,
-                                          disabled=not takes('contours'))
-        options['contour_labels'] = st.checkbox('Contour labels', key=k('contour_labels'), value=True,
-                                                disabled=not (takes('contour_labels') and options['contours']))
-        manual_step = st.checkbox('Manual contour step', key=k('manual_step'), disabled=not takes('step'))
-        step = st.number_input('step' + unit, key=k('step'), value=None, format='%g',
-                               disabled=not (takes('step') and manual_step))
-        options['step'] = step if (takes('step') and manual_step and step and step > 0) else None
-        options['arrow_scale'] = st.slider('Arrow length', 0.25, 4.0, 1.0, 0.25, key=k('arrow_scale'),
-                                           disabled=not takes('arrow_scale'),
-                                           help='Length of the arrows and trajectory segments, relative to '
-                                                'the default')
-        spacing = st.selectbox('Arrow density', views.ARROW_SPACINGS, key=k('arrow_spacing'),
-                               disabled=not takes('arrow_spacing'),
-                               format_func=lambda n: _spacing_label(n, cell),
-                               help='One arrow every n nodes of the grid. Default: the coarser grid of the '
-                                    'scenario figures (2.5 times the cell along x, 3 times along y)')
-        options['arrow_spacing'] = (spacing or None) if takes('arrow_spacing') else None
-    # The lines of the profiles on the map: off by default (Sam, 9 Dec 2026)
-    options['profile_lines'] = st.checkbox('Profile lines on the map', key=k('profile_lines'), value=False,
+    options['cmap'] = c1.selectbox('Colour map', views.COLOUR_MAPS, key=k('cmap'), disabled=not takes('cmap'),
+                                   format_func=lambda name: name or 'figure default') or None
+    options['info_box'] = c2.selectbox('Text box', views.INFO_BOX_PLACES, key=k('info_box'),
+                                       format_func=views.INFO_BOX_LABELS.get, disabled=not takes('info_box'),
+                                       help='The box with the driving stresses (and the material)')
+    options['limits'] = common.limits_inputs(k, unit, takes('limits'))
+    options['center_zero'] = st.checkbox('Colours centred on 0', key=k('center_zero'),
+                                         disabled=not takes('center_zero'),
+                                         help='Symmetric colours around 0: with a diverging map (RdBu_r, coolwarm, '
+                                              'seismic), tension and compression get opposite colours and 0 is white')
+
+    common.group('Contours')
+    c1, c2 = st.columns(2)
+    options['contours'] = c1.checkbox('Contours', key=k('contours'), value=True, disabled=not takes('contours'))
+    options['contour_labels'] = c2.checkbox('Labels', key=k('contour_labels'), value=True,
+                                            disabled=not (takes('contour_labels') and options['contours']))
+    c1, _ = st.columns(2)
+    step = c1.number_input('Step' + unit, key=k('step'), value=None, format='%g', placeholder='auto',
+                           disabled=not (takes('step') and options['contours']), help='Empty: an automatic step')
+    options['step'] = step if (takes('step') and step and step > 0) else None
+
+    common.group('Arrows')
+    c1, c2 = st.columns(2, vertical_alignment='bottom')
+    spacing = c1.selectbox('Density', views.ARROW_SPACINGS, key=k('arrow_spacing'),
+                           disabled=not takes('arrow_spacing'), format_func=lambda n: _spacing_label(n, cell),
+                           help='One arrow every n nodes of the grid. Default: the coarser grid of the scenario '
+                                'figures (2.5 times the cell along x, 3 times along y)')
+    options['arrow_spacing'] = (spacing or None) if takes('arrow_spacing') else None
+    options['arrow_scale'] = c2.slider('Length', 0.25, 4.0, 1.0, 0.25, key=k('arrow_scale'),
+                                       disabled=not takes('arrow_scale'),
+                                       help='Length of the arrows and trajectory segments, relative to the default')
+
+    common.group('On the map')
+    # The lines of the profiles: off by default (Sam, 9 Dec 2026)
+    options['profile_lines'] = st.checkbox('Profile lines', key=k('profile_lines'), value=False,
                                            help='The lines A–A′, B–B′... of the Profiles tab')
     return options
 
