@@ -422,11 +422,10 @@ def test_dynamic_views_probes_and_profiles():
     assert dynamic_views.step_label(dyn, 16).startswith('Step 16 of 32 · 50 %')
 
 
-def test_profile_table_edits_and_combined_plot(dike_run):
+def test_profile_table_edits(dike_run):
     import matplotlib.pyplot as plt
     from dies.app import views, figures
-    """The profiles defined in a table (9 Dec 2026): the edits go to their fields; several
-    profiles in one plot, one line each, with a legend."""
+    """The lines of the profiles defined in a table (9 Dec 2026): the edits go to their fields."""
     entries = [{'ax': -4950.0, 'ay': -100.0, 'bx': 4950.0, 'by': -100.0, 'show': True, 'id': 1}]
     edits = {'edited_rows': {0: {'From y (m)': -500.0, 'On the map': False}},
              'added_rows': [{'To x (m)': 100.0}], 'deleted_rows': []}
@@ -434,10 +433,34 @@ def test_profile_table_edits_and_combined_plot(dike_run):
                                                                        'show': True, 'id': 2}, **values),
                                   views.PROFILE_INPUTS)
     assert new[0]['ay'] == -500.0 and new[0]['show'] is False and new[1]['bx'] == 100.0
-    item = views.figure('Stresses', 'sxx')
-    data = [(name, figures.line_colour(i), views.profile(dike_run, item, (-4000, y), (4000, y), n=30))
-            for i, (name, y) in enumerate([('A', -100), ('B', -3000)])]
-    fig = figures.plot_profiles(data, minor_grid=True)
-    ax = fig.axes[0]
-    assert len(ax.get_lines()) == 2 and [t.get_text() for t in ax.get_legend().get_texts()] == ['A–A′', 'B–B′']
-    plt.close(fig)
+
+
+def test_profile_curves_and_axes(dike_run):
+    """The Profiles tab (9 Dec 2026): curves (a line and a field each), how they share the axes
+    (one magnitude: one axis; two: two axes; more: panels), the noise drawn as 0, the plot."""
+    import matplotlib.pyplot as plt
+    from dies.app import profiles, figures
+    lines = [{'id': 1, 'ax': -4950.0, 'ay': -100.0, 'bx': 4950.0, 'by': -100.0},
+             {'id': 7, 'ax': 0.0, 'ay': -100.0, 'bx': 0.0, 'by': -100.0}]
+    fields = profiles.single_fields()
+    assert 'uy (m)' in fields and 'σn (MPa, compression +)' in fields and profiles.unit_of('σn (MPa, compression +)') == 'MPa'
+    # Line 7 has both ends at the same point: no curves
+    assert profiles.available_curves(lines, fields) == ['1|' + f for f in fields]
+    values = profiles.single_values(dike_run)
+    one = profiles.curves_data(lines, ['1|uy (m)', '1|ux (m)'], fields, values)
+    two = profiles.curves_data(lines, ['1|uy (m)', '1|σxx (MPa)'], fields, values)
+    three = profiles.curves_data(lines, ['1|uy (m)', '1|σxx (MPa)', '1|σ1 angle from +x (°)', '7|uy (m)'], fields, values)
+    assert profiles.layout(one) == ('one', [])
+    assert profiles.layout(two) == ('two', ['1|σxx (MPa)'])
+    assert profiles.layout(three)[0] == 'stacked' and len(three) == 3
+    assert profiles.layout(one, 'two') == ('two', ['1|ux (m)'])
+    assert one[0]['label'] == 'A–A′ · uy (m)'
+    # Noise below profiles.NOISE is drawn as 0
+    noisy = profiles.curves_data(lines, ['1|uy (m)'], fields, lambda e, A, B, n: ([0, 1], [0, 1], [0, 0], [1e-16, 2.0]))
+    assert list(noisy[0]['values']) == [0.0, 2.0]
+    for curves, mode in ((one, 'one'), (two, 'two'), (three, 'stacked'), (two, 'normalized')):
+        right = profiles.layout(curves, mode)[1]
+        fig = figures.plot_curves(curves, mode, right, minor_grid=True)
+        assert fig.axes and fig.legends
+        plt.close(fig)
+    assert profiles.csv_text(two).count('\n') == 1 + 2*200

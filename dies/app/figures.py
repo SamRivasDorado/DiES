@@ -15,6 +15,7 @@ inside DRAW_LOCK.
 """
 
 import io
+from collections import OrderedDict
 import math
 import re
 import threading
@@ -280,51 +281,120 @@ def plot_profile(data, colour=LINE_COLOURS[0], title=None, distance_label='dista
     return figure
 
 
-def plot_profiles(profiles, distance_label='distance (m)', **options):
+# Colours of the curves of a profile plot, in order (distinct on a white background)
+CURVE_COLOURS = ['#1f5fad', '#d1495b', '#00838f', '#e08e0b', '#6a4c93', '#2e7d32', '#8c564b', '#c2185b',
+                 '#455a64', '#b8860b']
+
+
+def curve_colour(index):
+    """Colour of curve number index of a profile plot."""
+    return CURVE_COLOURS[index % len(CURVE_COLOURS)]
+
+
+def _style_axis(ax, style):
+    # Grids and tick labels of a panel of a profile plot
+    if style['minor_grid']:
+        ax.minorticks_on()
+        ax.grid(which='minor', alpha=0.15, lw=0.5)
+    if style['major_grid']:
+        ax.grid(which='major', alpha=0.35)
+    ax.tick_params(labelsize=8)
+    # No offset or multiplier on the axis (such as '1e-16' over it): the values as they are
+    try:
+        ax.ticklabel_format(axis='y', useOffset=False)
+    except AttributeError:
+        pass
+
+
+def _axis_label(curves):
+    # The label of an axis: the field if all its curves show the same one, else the unit
+    fields = list(OrderedDict.fromkeys(c['field'] for c in curves))
+    if len(fields) == 1:
+        return math_label(fields[0])
+    units = list(OrderedDict.fromkeys(c['unit'] for c in curves))
+    return ', '.join(u for u in units if u) or 'value'
+
+
+def plot_curves(curves, mode='one', right=(), **options):
     """
-    The profiles along several lines in one plot (Sam, 9 Dec 2026: to compare them and to
-    save room): profiles is a list of (name, colour, data), data as for plot_profile; one
-    panel per field, one line per profile (in its colour, labelled A–A′, B–B′... in the
-    legend), against the distance from the start of each line. options: as plot_profile.
+    A plot of the Profiles tab (Phase 4, 9 Dec 2026): the curves (dies.app.profiles.curves_data,
+    each a line and a field) against the distance along their line, in the colours of
+    CURVE_COLOURS. mode (dies.app.profiles.layout): 'one' (one axis), 'two' (the curves of
+    right on a second axis, at the right), 'stacked' (one panel per curve) or 'normalized'
+    (each curve divided by its largest |value|, given in the legend). options: as
+    plot_profile (grids, axis labels, sampled points, line width). The legend goes under
+    the plot. Returns the figure.
     """
     style = dict(PROFILE_OPTIONS)
     unknown = set(options) - set(style)
     if unknown:
         raise ValueError('unknown profile option(s): ' + ', '.join(sorted(unknown)))
     style.update(options)
-    fields = []
-    for _, _, data in profiles:
-        fields += [label for label in data if label not in (distance_label, 'x (m)', 'y (m)') and label not in fields]
-    figure, axes = plt.subplots(max(len(fields), 1), 1, figsize=(5.4, 2.0*max(len(fields), 1) + 1.0), sharex=True,
-                                squeeze=False, tight_layout=True)
-    for ax, label in zip(axes[:, 0], fields):
-        drawn = False
-        for name, colour, data in profiles:
-            if label not in data:
-                continue
-            values = np.asarray(data[label], dtype=float)
-            ax.plot(data[distance_label], values, c=colour, lw=style['line_width'],
-                    marker='o' if style['markers'] else None, markersize=2.5, label='%s–%s′' % (name, name))
-            drawn = drawn or bool(np.isfinite(values).any())
-        if not drawn:
-            ax.set_yticks([])
-            ax.text(0.5, 0.5, 'No values along these lines', transform=ax.transAxes, ha='center', va='center',
-                    fontsize=9, color='0.4')
-        if style['minor_grid']:
-            ax.minorticks_on()
-            ax.grid(which='minor', alpha=0.15, lw=0.5)
-        if style['major_grid']:
-            ax.grid(which='major', alpha=0.35)
-        ax.tick_params(labelsize=8)
-        if style['axis_labels']:
-            ax.set_ylabel(math_label(label), fontsize=9)
-        else:
-            ax.text(0.01, 0.97, math_label(label), transform=ax.transAxes, ha='left', va='top', fontsize=8,
+    colours = {c['key']: curve_colour(i) for i, c in enumerate(curves)}
+    draw = dict(lw=style['line_width'], marker='o' if style['markers'] else None, markersize=2.5)
+
+    def line(ax, c, values=None, label=None):
+        return ax.plot(c['distance'], c['values'] if values is None else values, c=colours[c['key']],
+                       label=label or c['label'], **draw)[0]
+
+    handles = []
+    if mode == 'stacked' and curves:
+        figure, axes = plt.subplots(len(curves), 1, figsize=(7, 1.7*len(curves) + 1.1), sharex=True, squeeze=False,
+                                    tight_layout=True)
+        axes = list(axes[:, 0])
+        for ax, c in zip(axes, curves):
+            handles.append(line(ax, c))
+            _style_axis(ax, style)
+            if style['axis_labels']:
+                ax.set_ylabel(math_label(c['field']), fontsize=9)
+            # The line of the curve inside its panel
+            ax.text(0.01, 0.95, '%s–%s′' % (c['line'], c['line']), transform=ax.transAxes, ha='left', va='top',
+                    fontsize=8, color=colours[c['key']], fontweight='bold',
                     bbox=dict(fc='white', ec='none', alpha=0.8, pad=1))
+    else:
+        figure = plt.figure(figsize=(7, 3.6), tight_layout=True)
+        ax = figure.add_subplot(111)
+        axes = [ax]
+        if mode == 'normalized':
+            for c in curves:
+                peak = np.nanmax(np.abs(c['values'])) if np.isfinite(c['values']).any() else 0.0
+                values = c['values']/peak if peak > 0 else c['values']
+                unit = (' ' + c['unit']) if c['unit'] else ''
+                handles.append(line(ax, c, values, '%s (max |value| %.3g%s)' % (c['label'], peak, unit)))
+            if style['axis_labels']:
+                ax.set_ylabel('normalized (÷ max |value|)', fontsize=9)
+            _style_axis(ax, style)
+        else:
+            left = [c for c in curves if c['key'] not in right]
+            on_right = [c for c in curves if c['key'] in right] if mode == 'two' else []
+            if mode != 'two':
+                left = curves
+            handles += [line(ax, c) for c in left]
+            _style_axis(ax, style)
+            if style['axis_labels'] and left:
+                ax.set_ylabel(_axis_label(left), fontsize=9)
+            if on_right:
+                ax2 = ax.twinx()
+                handles += [line(ax2, c) for c in on_right]
+                ax2.tick_params(labelsize=8)
+                try:
+                    ax2.ticklabel_format(axis='y', useOffset=False)
+                except AttributeError:
+                    pass
+                if style['axis_labels']:
+                    ax2.set_ylabel(_axis_label(on_right), fontsize=9)
+                # The tick labels of each axis in the colour of its first curve, to tell them apart
+                ax.tick_params(axis='y', colors=colours[left[0]['key']] if left else 'black')
+                ax2.tick_params(axis='y', colors=colours[on_right[0]['key']])
+    if not any(np.isfinite(c['values']).any() for c in curves):
+        axes[0].text(0.5, 0.5, 'No values along these lines', transform=axes[0].transAxes, ha='center',
+                     va='center', fontsize=9, color='0.4')
     if style['axis_labels']:
-        axes[-1, 0].set_xlabel('Distance from the start of each line (m)', fontsize=9)
-    if len(profiles) > 1:
-        # The legend under the plot, so that it hides no curve
-        axes[-1, 0].legend(loc='upper center', bbox_to_anchor=(0.5, -0.32 if style['axis_labels'] else -0.15),
-                           ncol=min(len(profiles), 6), fontsize=8, frameon=False)
+        axes[-1].set_xlabel('Distance along the line (m)', fontsize=9)
+    if handles:
+        figure.legend(handles=handles, loc='lower center', ncol=min(len(handles), 2), fontsize=8, frameon=False,
+                      bbox_to_anchor=(0.5, 0.0))
+        # Room for the legend under the plot
+        rows = (len(handles) + 1)//2
+        figure.tight_layout(rect=(0, 0.06*rows + 0.02 if mode != 'stacked' else 0.035*rows + 0.01, 1, 1))
     return figure

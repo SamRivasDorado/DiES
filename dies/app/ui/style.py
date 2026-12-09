@@ -67,16 +67,6 @@ CSS = """
     font-weight: revert;
 }
 
-/* The figure of a view of results stays in view while the page scrolls (Sam, 9 Dec 2026:
-   less scrolling up and down): its column sticks under the header of the page */
-[data-testid="stColumn"]:has(> div > [class*="st-key-figure_col_"]),
-[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [class*="st-key-figure_col_"]) {
-    position: sticky;
-    top: 3.75rem;
-    align-self: flex-start;
-    z-index: 2;
-}
-
 /* The player of the dynamic model does not fade while it runs again (Streamlit dims the
    elements of a part of the page that is being updated: at every frame of a movie that
    looked like a flash; 30 Nov 2026) */

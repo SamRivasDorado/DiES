@@ -153,7 +153,7 @@ def test_probes_and_profiles_are_added_and_shared():
     assert app.session_state['probes'] == [] and app.session_state['profiles'] == []
     app.button(key='Stresses.add_probe').click().run()
     app.button(key='Stresses.add_probe').click().run()
-    app.button(key='Stresses.add_profile').click().run()
+    app.button(key='Profiles.add_profile').click().run()
     assert not app.exception
     probes, profiles = app.session_state['probes'], app.session_state['profiles']
     assert len(probes) == 2 and len(profiles) == 1
@@ -164,10 +164,10 @@ def test_probes_and_profiles_are_added_and_shared():
     tables = [d.value for d in app.data_editor if 'Probe' in d.value.columns]
     assert len(tables) == 4 and all(list(t['Probe']) == ['P1', 'P2'] for t in tables)
     assert list(tables[0].columns[:6]) == ['Probe', 'x (m)', 'y (m)', 'On the map', 'node x (m)', 'node y (m)']
-    # The profiles are defined in their own table too (Sam, 9 Dec 2026), the same in every view
-    tables = [d.value for d in app.data_editor if 'Profile' in d.value.columns]
-    assert len(tables) == 4 and all(list(t['Profile']) == ['A – A′'] for t in tables)
-    assert list(tables[0].columns) == ['Profile', 'From x (m)', 'From y (m)', 'To x (m)', 'To y (m)', 'On the map']
+    # The lines of the profiles are defined in their own table, in the Profiles tab (9 Dec 2026)
+    tables = [d.value for d in app.data_editor if 'Line' in d.value.columns]
+    assert len(tables) == 1 and list(tables[0]['Line']) == ['A – A′']
+    assert list(tables[0].columns) == ['Line', 'From x (m)', 'From y (m)', 'To x (m)', 'To y (m)', 'On the map']
     # Dynamic model: the table of the last step with the shares of the nodes that fail
     app.button(key='run_dynamic').click().run()
     tables = [d.value for d in app.dataframe if 'Share of the nodes that fail' in d.value.columns]
@@ -209,6 +209,14 @@ def test_player_of_the_dynamic_model():
     app.button(key='Dynamic.add_probe').click().run()
     table = [d.value for d in app.data_editor if 'Failure state' in d.value.columns][-1]
     assert 'First failure (step)' in table.columns and table['Failure state'].iloc[0]
+    # The Profiles tab of the dynamic model: a line and a plot of σn at the step of the player
+    app.button(key='DynProfiles.add_profile').click().run()
+    app.button(key='DynProfiles.add_plot').click().run()
+    plot, = app.session_state['profile_plots:DynProfiles']
+    assert plot['curves'] == ['%d|σn (MPa)' % app.session_state['profiles'][0]['id']] and not app.exception
+    assert app.slider(key='DynProfiles.step').value == app.session_state['Dynamic.step']
+    app.slider(key='DynProfiles.step').set_value(5).run()
+    assert app.session_state['Dynamic.step'] == 5 and not app.exception
     # Play: the page runs again with the player playing (the movie itself runs in the browser)
     app.button(key='Dynamic.first').click().run()
     app.button(key='Dynamic.play').click().run()
@@ -238,24 +246,31 @@ def test_dynamic_export_and_movie():
 
 
 def test_review_of_30_november():
-    """Sam's review of step 3: profiles named A-A', B-B' with their own plot options; the evolution
-    chart without step controls; the text box above the map by default."""
+    """Sam's reviews of step 3: lines A–A′, B–B′; plots in the Profiles tab with their own curves,
+    axes and options (9 Dec 2026); the evolution chart without step controls; the text box above
+    the map by default."""
     app = _start()
     app.button(key='run_static').click().run()
-    app.button(key='Stresses.add_profile').click().run()
-    app.button(key='Stresses.add_profile').click().run()
+    app.button(key='Profiles.add_profile').click().run()
+    app.button(key='Profiles.add_profile').click().run()
     first, second = app.session_state['profiles']
-    table = [d.value for d in app.data_editor if 'Profile' in d.value.columns][0]
-    assert list(table['Profile']) == ['A – A′', 'B – B′']
-    # One plot with all the profiles, with its own options (9 Dec 2026)
-    app.checkbox(key='Stresses.plot_options.all.minor_grid').check().run()
-    assert app.session_state['profiles_plot']['minor_grid'] and not app.exception
-    # Separate plots: the options of one profile do not change the other one
-    app.toggle(key='Stresses.profiles_separate').set_value(True).run()
-    assert app.session_state['profiles_separate']
-    app.checkbox(key='Stresses.plot_options.profile%d.minor_grid' % first['id']).check().run()
-    first, second = app.session_state['profiles']
-    assert first['minor_grid'] and not second['minor_grid'] and not app.exception
+    table = [d.value for d in app.data_editor if 'Line' in d.value.columns][0]
+    assert list(table['Line']) == ['A – A′', 'B – B′']
+    # Two plots: the first one with uy along both lines, the second one with uy and σxx along A
+    app.button(key='Profiles.add_plot').click().run()
+    app.button(key='Profiles.add_plot').click().run()
+    one, two = app.session_state['profile_plots:Profiles']
+    keys = ['%d|uy (m)' % first['id'], '%d|uy (m)' % second['id']]
+    app.multiselect(key='Profiles.plot%d.curves' % one['id']).set_value(keys).run()
+    app.multiselect(key='Profiles.plot%d.curves' % two['id']).set_value(
+        ['%d|uy (m)' % first['id'], '%d|σxx (MPa)' % first['id']]).run()
+    app.selectbox(key='Profiles.plot%d.axes' % two['id']).set_value('two').run()
+    one, two = app.session_state['profile_plots:Profiles']
+    assert one['curves'] == keys and two['axes'] == 'two' and not app.exception
+    # Each plot has its own options
+    app.checkbox(key='Profiles.plot_options.plot%d.minor_grid' % one['id']).check().run()
+    one, two = app.session_state['profile_plots:Profiles']
+    assert one['minor_grid'] and not two['minor_grid']
     assert app.selectbox(key='Stresses.info_box').value == 'outside'
     # Dynamic model: the evolution chart has no step controls
     app.button(key='run_dynamic').click().run()
