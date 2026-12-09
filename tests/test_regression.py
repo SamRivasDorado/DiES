@@ -18,6 +18,9 @@ History of the reference:
     (commit 8c8f02a); only the cases changed.
   - 26 Nov 2026: the field cfi renamed friction (the keys static__*__cfi of the
     reference renamed to static__*__friction; the data are the same).
+  - 9 Dec 2026 (Phase 4): recomputed with commit f77e6e3, which adds the field
+    failure_s1a to every dynamic step (3 new outputs, 287 in all); the 284 outputs
+    already there are identical, bit by bit, to those of the previous reference.
 
 The comparison is bit by bit (NaN equal to NaN, same NaN pattern), except for
 the outputs listed in TOLERANCES. A deliberate change of the results must update
